@@ -33,3 +33,8 @@ dist-ssr
 
 # Impeccable design-hook cache (local paths)
 .impeccable/hook.cache.json
+
+# local secrets
+.env
+.env.*
+!.env.example

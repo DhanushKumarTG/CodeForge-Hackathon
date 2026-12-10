@@ -1,0 +1,252 @@
+import { useEffect, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Chip,
+  Grid,
+  LinearProgress,
+  MenuItem,
+  Stack,
+  TextField,
+  Typography,
+  useTheme,
+} from "@mui/material";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { dateOnly, TIMEZONES } from "@/lib/format";
+import type { Entity, Plan } from "@/lib/types";
+import { ErrorState, PageHeader, PageLoading, Section, useToast } from "@/components/app/ui";
+
+export const Route = createFileRoute("/_mm/app/company")({
+  head: () => ({ meta: [{ title: "Company and plan · MetaMate" }] }),
+  component: CompanyPage,
+});
+
+const PLANS: { key: Plan; name: string; seats: number; minutes: number }[] = [
+  { key: "starter", name: "Starter", seats: 5, minutes: 100 },
+  { key: "team", name: "Team", seats: 20, minutes: 500 },
+  { key: "business", name: "Business", seats: 100, minutes: 2000 },
+];
+
+function Meter({ label, used, limit }: { label: string; used: number; limit: number }) {
+  const pct = Math.min(100, (used / limit) * 100);
+  return (
+    <Box>
+      <Stack direction="row" justifyContent="space-between">
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+          {label}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {used} of {limit}
+        </Typography>
+      </Stack>
+      <LinearProgress
+        variant="determinate"
+        value={pct}
+        color={pct > 90 ? "warning" : "primary"}
+        sx={{ mt: 1 }}
+      />
+    </Box>
+  );
+}
+
+function CompanyPage() {
+  const { can } = useAuth();
+  const manage = can("entity.manage");
+  const theme = useTheme();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["entity"], queryFn: () => api.get<Entity>("/entity") });
+  const [f, setF] = useState({
+    name: "",
+    website: "",
+    industry: "",
+    timezone: "Asia/Kolkata",
+    workStart: "09:00",
+    workEnd: "18:00",
+    plan: "team" as Plan,
+  });
+  useEffect(() => {
+    const e = q.data;
+    if (e)
+      setF({
+        name: e.name,
+        website: e.website ?? "",
+        industry: e.industry ?? "",
+        timezone: e.timezone,
+        workStart: e.workStart,
+        workEnd: e.workEnd,
+        plan: e.plan,
+      });
+  }, [q.data]);
+
+  const save = useMutation({
+    mutationFn: () =>
+      api.patch("/entity", {
+        name: f.name,
+        website: f.website || null,
+        industry: f.industry || null,
+        timezone: f.timezone,
+        workStart: f.workStart,
+        workEnd: f.workEnd,
+        plan: f.plan,
+      }),
+    onSuccess: () => {
+      toast("Company saved");
+      qc.invalidateQueries({ queryKey: ["entity"] });
+      qc.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
+
+  if (q.isLoading) return <PageLoading />;
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  const e = q.data!;
+  const err = save.error as ApiError | null;
+  const set = (k: keyof typeof f) => (ev: React.ChangeEvent<HTMLInputElement>) =>
+    setF((p) => ({ ...p, [k]: ev.target.value }));
+
+  return (
+    <>
+      <PageHeader
+        title="Company and plan"
+        subtitle={`Workspace address: ${e.slug} · created ${dateOnly(e.createdAt)}`}
+      />
+      <Grid container spacing={2.5}>
+        <Grid size={{ xs: 12, lg: 7 }}>
+          <Section title="Company profile">
+            <Box
+              component="form"
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                save.mutate();
+              }}
+            >
+              <Stack spacing={2}>
+                {err && <Alert severity="error">{err.message}</Alert>}
+                <TextField
+                  label="Company name"
+                  value={f.name}
+                  onChange={set("name")}
+                  disabled={!manage}
+                />
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                  <TextField
+                    label="Website"
+                    value={f.website}
+                    onChange={set("website")}
+                    disabled={!manage}
+                    error={!!err?.fields["website"]}
+                    helperText={err?.fields["website"]}
+                  />
+                  <TextField
+                    label="Industry"
+                    value={f.industry}
+                    onChange={set("industry")}
+                    disabled={!manage}
+                  />
+                </Stack>
+                <Typography variant="subtitle2">Default working hours</Typography>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                  <TextField
+                    select
+                    label="Time zone"
+                    value={f.timezone}
+                    onChange={set("timezone")}
+                    disabled={!manage}
+                  >
+                    {TIMEZONES.map((t) => (
+                      <MenuItem key={t} value={t}>
+                        {t}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <TextField
+                    label="Starts"
+                    type="time"
+                    value={f.workStart}
+                    onChange={set("workStart")}
+                    disabled={!manage}
+                    slotProps={{ inputLabel: { shrink: true } }}
+                  />
+                  <TextField
+                    label="Ends"
+                    type="time"
+                    value={f.workEnd}
+                    onChange={set("workEnd")}
+                    disabled={!manage}
+                    slotProps={{ inputLabel: { shrink: true } }}
+                  />
+                </Stack>
+                {manage && (
+                  <Box>
+                    <Button type="submit" variant="contained" disabled={save.isPending}>
+                      Save changes
+                    </Button>
+                  </Box>
+                )}
+              </Stack>
+            </Box>
+          </Section>
+        </Grid>
+        <Grid size={{ xs: 12, lg: 5 }}>
+          <Section
+            title="Usage this month"
+            subtitle={`${e.usage.callsThisMonth} demo calls · ${e.usage.products} product${e.usage.products === 1 ? "" : "s"}`}
+          >
+            <Stack spacing={2.5}>
+              <Meter label="Seats" used={e.usage.seats} limit={e.limits.seats} />
+              <Meter label="Demo minutes" used={e.usage.demoMinutes} limit={e.limits.demoMinutes} />
+            </Stack>
+          </Section>
+        </Grid>
+        <Grid size={12}>
+          <Section
+            title="Plan"
+            subtitle="Plans set how many people and demo minutes you get. No payment is taken in this version."
+          >
+            <Grid container spacing={2}>
+              {PLANS.map((p) => {
+                const on = f.plan === p.key;
+                return (
+                  <Grid key={p.key} size={{ xs: 12, md: 4 }}>
+                    <Card
+                      onClick={() => manage && setF((x) => ({ ...x, plan: p.key }))}
+                      sx={{
+                        p: 2.5,
+                        cursor: manage ? "pointer" : "default",
+                        borderColor: on ? "primary.main" : "divider",
+                        boxShadow: on ? `0 0 0 2px ${theme.palette.primary.main}55` : "none",
+                      }}
+                    >
+                      <Stack direction="row" justifyContent="space-between">
+                        <Typography variant="h3">{p.name}</Typography>
+                        {e.plan === p.key && <Chip size="small" color="primary" label="Current" />}
+                      </Stack>
+                      <Typography color="text.secondary" sx={{ mt: 1 }}>
+                        {p.seats} users
+                      </Typography>
+                      <Typography color="text.secondary">
+                        {p.minutes} demo minutes a month
+                      </Typography>
+                    </Card>
+                  </Grid>
+                );
+              })}
+            </Grid>
+            {manage && f.plan !== e.plan && (
+              <Box sx={{ mt: 2 }}>
+                <Button variant="contained" onClick={() => save.mutate()} disabled={save.isPending}>
+                  Switch to {f.plan}
+                </Button>
+              </Box>
+            )}
+          </Section>
+        </Grid>
+      </Grid>
+    </>
+  );
+}

@@ -113,3 +113,39 @@ Before you change something, check these rules from `AGENTS.md`:
 The full list is in `package.json`.
 
 **Data.** The repo holds no production credentials and no customer or company data.
+
+## Run it locally
+
+You need Node 20 or newer and a local PostgreSQL. The API reads every setting from `backend/.env` (see `backend/.env.example`), and the web app reads `frontend/.env`.
+
+```bash
+# 1. API (NestJS, port 4000)
+cd backend
+npm install
+npm run migrate      # creates the tables in the database named in .env
+npm run seed         # TaskNest sample company, 10 people, product map, 14 sample calls
+npm run dev          # http://127.0.0.1:4000/api  (health: /api/health)
+
+# 2. Web app (TanStack Start + MUI, port 3000)
+cd frontend
+npm install
+npm run dev          # http://localhost:3000, /api is proxied to the API
+```
+
+Sign in at `/login` with workspace `tasknest`, a username and the `DEFAULT_USER_PASSWORD` from `backend/.env`.
+
+| Username       | Role             | Good for                                   |
+| -------------- | ---------------- | ------------------------------------------ |
+| `anita.rao`    | Owner            | Everything: dashboard, users, plan         |
+| `vikram.shah`  | Admin            | Roles, routing, products                   |
+| `priya.sharma` | Sales Rep        | Answering pricing handoffs                 |
+| `meera.nair`   | Business Analyst | Integrations and custom setup handoffs     |
+| `kavya.menon`  | Product Manager  | Product Voice and tickets                  |
+
+Try the whole story: open `/demo?workspace=tasknest` as a prospect, accept the AI notice, ask for reminders, then ask "what does it cost for 25 users?" and say yes. Sign in as `priya.sharma` in another browser window, open My alerts and join the call.
+
+Other commands: `npm test` (API unit tests), `npm run db:reset` (empties the database), `npm run build` in either folder.
+
+### What is real and what is simulated
+
+The accounts, roles, routing, product setup, call records, handoff queue, reports and Product Voice are real and stored in PostgreSQL. The live call is a chat-driven demo room: the agent is a rule-based brain behind a small interface (`backend/src/modules/agent/agent-brain.ts`), and the shared screen shows mock TaskNest screens. Video, speech and a browser that drives a real product are not built yet. Product learning from a URL runs a read-only crawler; addresses ending in `.example` use the built-in sample map.
