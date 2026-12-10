@@ -4,7 +4,11 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { AppConfig } from '../../config/app-config.service';
-import { encryptSecret } from '../../common/crypto';
+import { decryptSecret, encryptSecret } from '../../common/crypto';
+import { AgentService } from '../agent/agent.service';
+import { analyseProduct } from './analyst';
+import { makeHandsOn, makeTestAccount } from './hands-on';
+import { BrowserLearner } from './browser-learner.service';
 import { AuthUser } from '../../common/decorators';
 import { AuditService } from '../audit/audit.service';
 import { CrawlerService } from './crawler.service';
@@ -62,6 +66,8 @@ export class ProductsService {
     @InjectDataSource() private readonly ds: DataSource,
     private readonly cfg: AppConfig,
     private readonly crawler: CrawlerService,
+    private readonly learner: BrowserLearner,
+    private readonly agent: AgentService,
     private readonly audit: AuditService,
   ) {}
 
@@ -148,6 +154,7 @@ export class ProductsService {
   private async setStage(id: string, index: number, status: 'running' | 'done' | 'failed', detail?: string, error?: string, pages?: { title: string; url: string }[]) {
     const rows: Row[] = await this.ds.query('select learn_progress from products where id = $1', [id]);
     const lp = rows[0]!.learn_progress;
+    this.logger.log(`[learn ${id.slice(0, 8)}] step ${index + 1} ${status}${detail ? `: ${detail}` : ''}${error ? ` ERROR ${error}` : ''}`);
     lp.stage = index;
     lp.stages[index] = { ...lp.stages[index], status, ...(detail ? { detail } : {}) };
     if (error) lp.error = error;
@@ -161,18 +168,24 @@ export class ProductsService {
     const hostname = new URL(p.url).hostname;
     const isSample = /\.(example|test|invalid)$/.test(hostname);
     const step = this.cfg.get('LEARN_SAMPLE_STEP_MS');
+    const tag = `[learn ${id.slice(0, 8)}]`;
     let stage = 0;
+    const t0 = Date.now();
+    const useBrowser = !isSample && this.learner.available();
+    this.logger.log(`${tag} start "${p.name}" ${p.url} (${isSample ? 'sample' : useBrowser ? 'browser' : 'plain HTML, no browser available'})`);
     try {
       await this.setStage(id, 0, 'running');
-      await sleep(isSample ? step : 0);
-      await this.setStage(id, 0, 'done', p.demo_username ? `Signed in as ${p.demo_username}` : 'Public pages only');
-
-      stage = 1;
-      await this.setStage(id, 1, 'running');
       let map = SAMPLE_MAP;
-      let pages = SAMPLE_MAP.pagesVisited ?? 0;
       let seen: { title: string; url: string }[] = [];
+      let pages = SAMPLE_MAP.pagesVisited ?? 0;
+      let verified: Record<string, boolean> | null = null;
+      let analysisNote = '';
+
       if (isSample) {
+        await sleep(step);
+        await this.setStage(id, 0, 'done', p.demo_username ? `Signed in as ${p.demo_username}` : 'Public pages only');
+        stage = 1;
+        await this.setStage(id, 1, 'running');
         // Reveal the sample pages one by one so the diagram has something to show.
         const names = (SAMPLE_MAP.features ?? []).map((f) => ({ title: f.name, url: `${new URL(p.url).origin}/${f.screen ?? ''}` }));
         for (let i = 0; i < names.length; i++) {
@@ -180,7 +193,40 @@ export class ProductsService {
           await this.setStage(id, 1, 'running', `${i + 1} page${i ? 's' : ''} · ${names[i]!.url}`, undefined, seen);
           await sleep(Math.round(step / names.length) || 0);
         }
+      } else if (useBrowser) {
+        const password = p.demo_secret_enc ? decryptSecret(p.demo_secret_enc, this.cfg.get('SECRETS_KEY')) : null;
+        const handle = this.agent.llmHandle();
+        const handsOn = this.cfg.get('CRAWLER_HANDS_ON') && handle ? makeHandsOn(handle.client, handle.name, makeTestAccount(p.name), this.cfg.get('CRAWLER_HANDS_ON_STEPS')) : null;
+        if (this.cfg.get('CRAWLER_HANDS_ON') && !handle) this.logger.warn(`${tag} hands-on learning needs a real OPENROUTER_API_KEY, so it is off for this run`);
+        const result = await this.learner.learn(
+          { url: p.url, allowedDomains: p.allowed_domains, pageLimit: p.page_limit, username: p.demo_username, password, handsOn },
+          {
+            login: async (_ok, detail) => {
+              await this.setStage(id, 0, 'done', detail);
+              stage = 1;
+              await this.setStage(id, 1, 'running');
+            },
+            page: async (n, url) => {
+              seen = [...seen, { title: new URL(url).pathname, url }];
+              await this.setStage(id, 1, 'running', `${n} page${n === 1 ? '' : 's'} · ${url}`, undefined, seen);
+            },
+          },
+        );
+        pages = result.pages.length;
+        seen = result.pages.map((x) => ({ title: x.title, url: x.url }));
+        verified = result.verified;
+        await this.setStage(id, 1, 'done', `${pages} page${pages === 1 ? '' : 's'} read`, undefined, seen);
+
+        stage = 2;
+        await this.setStage(id, 2, 'running', 'Asking the model what each page is for');
+        const analysis = await analyseProduct(handle?.client ?? null, handle?.name ?? '', p.name, result.pages, result.practice);
+        map = analysis.map;
+        analysisNote = analysis.by === 'model' ? `by ${analysis.model}` : `from page titles${analysis.note ? `. ${analysis.note}` : ''}`;
+        this.logger.log(`${tag} analysis ${analysis.by}${analysis.note ? ` (${analysis.note})` : ''}: ${map.features?.length ?? 0} features, ${map.workflows?.length ?? 0} workflows`);
       } else {
+        await this.setStage(id, 0, 'done', 'Public pages only (no browser available to sign in)');
+        stage = 1;
+        await this.setStage(id, 1, 'running');
         const result = await this.crawler.crawl(p.url, p.allowed_domains, p.page_limit, (n, url) => {
           seen = [...seen, { title: new URL(url).pathname === '/' ? new URL(url).hostname : new URL(url).pathname, url }];
           return this.setStage(id, 1, 'running', `${n} pages · ${url}`, undefined, seen);
@@ -192,17 +238,18 @@ export class ProductsService {
       }
       // Save the map now, so features can appear on screen while MetaMate works through the later steps.
       await this.ds.query('update products set product_map = $1 where id = $2', [JSON.stringify(map), id]);
-      await this.setStage(id, 1, 'done', `${pages} pages read`, undefined, seen);
+      if (!useBrowser) await this.setStage(id, 1, 'done', `${pages} pages read`, undefined, seen);
 
-      stage = 2;
-      await this.setStage(id, 2, 'running');
-      await sleep(isSample ? step : 0);
-      await this.setStage(id, 2, 'done', `${map.features?.length ?? 0} features described`);
+      if (!useBrowser) {
+        stage = 2;
+        await this.setStage(id, 2, 'running');
+        await sleep(isSample ? step : 0);
+      }
+      await this.setStage(id, 2, 'done', `${map.features?.length ?? 0} features described${analysisNote ? ` ${analysisNote}` : ''}`);
 
       stage = 3;
       await this.setStage(id, 3, 'running');
       await sleep(isSample ? step : 0);
-      await this.ds.query('update products set product_map = $1 where id = $2', [JSON.stringify(map), id]);
       await this.setStage(id, 3, 'done', `${map.workflows?.length ?? 0} workflows found`);
 
       stage = 4;
@@ -211,9 +258,18 @@ export class ProductsService {
       await this.ds.query('delete from product_routes where product_id = $1', [id]);
       const routes = isSample ? SAMPLE_ROUTES : this.routesFromMap(map);
       for (const r of routes) {
-        await this.ds.query('insert into product_routes (product_id, name, persona, steps, status, note) values ($1,$2,$3,$4,$5,$6)', [id, r.name, r.persona, JSON.stringify(r.steps), 'passed', r.note ?? null]);
+        // A route only passes when every page on it loaded properly a second time.
+        const ok = verified ? r.steps.every((st) => verified![st] ?? false) : true;
+        await this.ds.query('insert into product_routes (product_id, name, persona, steps, status, note) values ($1,$2,$3,$4,$5,$6)', [
+          id,
+          r.name,
+          r.persona,
+          JSON.stringify(r.steps),
+          ok ? 'passed' : 'failed',
+          ok ? (r.note ?? null) : 'A page on this route did not load the same way twice',
+        ]);
       }
-      await this.setStage(id, 4, 'done', `${routes.length} routes planned`);
+      await this.setStage(id, 4, 'done', `${routes.length} route${routes.length === 1 ? '' : 's'} planned`);
 
       stage = 5;
       await this.setStage(id, 5, 'running');
@@ -222,10 +278,13 @@ export class ProductsService {
         await this.ds.query(`update product_routes set status = $1, note = $2 where product_id = $3 and name = $4`, ['avoid', SAMPLE_ROUTES[3]!.note, id, SAMPLE_ROUTES[3]!.name]);
       }
       const bad: Row[] = await this.ds.query(`select count(*)::int as n from product_routes where product_id = $1 and status <> 'passed'`, [id]);
-      await this.setStage(id, 5, 'done', bad[0]!.n ? `${bad[0]!.n} route flagged to avoid` : 'All routes passed');
+      const checked = verified ? `${Object.values(verified).filter(Boolean).length} of ${Object.keys(verified).length} pages re-opened and matched` : 'All routes passed';
+      await this.setStage(id, 5, 'done', bad[0]!.n ? `${bad[0]!.n} route flagged. ${verified ? checked : ''}`.trim() : checked);
 
       await this.ds.query(`update products set status = 'review', learned_at = now() where id = $1`, [id]);
+      this.logger.log(`${tag} finished in ${((Date.now() - t0) / 1000).toFixed(1)}s, ${map.features?.length ?? 0} features, status review`);
     } catch (e: any) {
+      this.logger.error(`${tag} failed at step ${stage + 1}: ${e?.message}`);
       await this.setStage(id, stage, 'failed', undefined, e?.message ?? 'Learning failed');
       await this.ds.query(`update products set status = 'failed' where id = $1`, [id]);
     }

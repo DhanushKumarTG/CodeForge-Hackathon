@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from "react";
 import { Box, Chip, Stack, Typography, useTheme } from "@mui/material";
+import { BASE } from "@/lib/api";
 import { SCREEN_LABEL } from "@/lib/format";
 
 /** The shared screen of the sample product, TaskNest. The agent or a teammate changes `screen`. */
@@ -222,7 +224,88 @@ export function ScreenRenderer({
 }
 
 /** The real product, live in the window. `screen` is a path on the product's own site. */
-function LiveFrame({ url, screen }: { url: string; screen: string }) {
+/**
+ * The product as the server's signed-in browser sees it, refreshed a couple of times a second.
+ * The next picture is loaded off screen first, so the window never flashes blank.
+ */
+function RemoteImage({
+  token,
+  screen,
+  height,
+  onBroken,
+}: {
+  token: string;
+  screen: string;
+  height: number | string;
+  onBroken: () => void;
+}) {
+  const [src, setSrc] = useState<string | null>(null);
+  const fails = useRef(0);
+  // The parent re-renders often (the call polls every couple of seconds). Keeping the callback in a ref means
+  // the picture loop only restarts when the page or screen really changes.
+  const broken = useRef(onBroken);
+  broken.current = onBroken;
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const next = () => {
+      const url = `${BASE}/demo/${encodeURIComponent(token)}/frame?screen=${encodeURIComponent(screen)}&t=${Date.now()}`;
+      const img = new Image();
+      img.onload = () => {
+        if (!alive) return;
+        fails.current = 0;
+        setSrc(url);
+        timer = setTimeout(next, 1200);
+      };
+      img.onerror = () => {
+        if (!alive) return;
+        // After a few misses (too many windows open, browser missing) fall back to the plain page.
+        if (++fails.current >= 3) return broken.current();
+        timer = setTimeout(next, 2500);
+      };
+      img.src = url;
+    };
+    next();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [token, screen]);
+  return src ? (
+    <Box
+      component="img"
+      src={src}
+      alt="The product, shown live"
+      sx={{
+        display: "block",
+        width: "100%",
+        height,
+        objectFit: "contain",
+        objectPosition: "top",
+        bgcolor: "#fff",
+      }}
+    />
+  ) : (
+    <Box sx={{ height, display: "grid", placeItems: "center", bgcolor: "background.default" }}>
+      <Typography variant="body2" color="text.secondary">
+        Signing in to the product…
+      </Typography>
+    </Box>
+  );
+}
+
+function LiveFrame({
+  url,
+  screen,
+  height,
+  token,
+}: {
+  url: string;
+  screen: string;
+  height: number | string;
+  token?: string | undefined;
+}) {
+  const [broken, setBroken] = useState(false);
   const theme = useTheme();
   const base = new URL(url);
   let target = base.toString();
@@ -268,16 +351,25 @@ function LiveFrame({ url, screen }: { url: string; screen: string }) {
           Open in a new tab
         </Typography>
       </Stack>
-      <Box
-        component="iframe"
-        key={target}
-        src={target}
-        title="The product, live"
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        sx={{ display: "block", width: "100%", height: 460, border: 0, bgcolor: "#fff" }}
-      />
+      {token && !broken ? (
+        <RemoteImage
+          token={token}
+          screen={screen}
+          height={height}
+          onBroken={() => setBroken(true)}
+        />
+      ) : (
+        <Box
+          component="iframe"
+          key={target}
+          src={target}
+          title="The product, live"
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          sx={{ display: "block", width: "100%", height, border: 0, bgcolor: "#fff" }}
+        />
+      )}
     </Box>
   );
 }
@@ -287,13 +379,18 @@ export function ProductWindow({
   screen,
   url,
   compact,
+  height = 460,
+  remoteToken,
 }: {
   screen: string;
   url?: string | null;
   compact?: boolean | undefined;
+  height?: number | string;
+  /** The demo link's token. When set, the product is shown signed in through the server's browser. */
+  remoteToken?: string | undefined;
 }) {
   return url ? (
-    <LiveFrame url={url} screen={screen} />
+    <LiveFrame url={url} screen={screen} height={height} token={remoteToken} />
   ) : (
     <ScreenRenderer screen={screen} compact={compact} />
   );

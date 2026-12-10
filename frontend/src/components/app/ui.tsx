@@ -126,15 +126,18 @@ export function Section({
   action,
   children,
   padded = true,
+  fill = false,
 }: {
   title?: string;
   subtitle?: string;
   action?: ReactNode;
   children: ReactNode;
   padded?: boolean;
+  /** Stretch to the height of the row, so cards in one row line up. */
+  fill?: boolean;
 }) {
   return (
-    <Card>
+    <Card sx={fill ? { height: "100%" } : undefined}>
       {(title || action) && (
         <Stack
           direction="row"

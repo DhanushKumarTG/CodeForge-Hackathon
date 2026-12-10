@@ -1,5 +1,6 @@
 import { Link as RouterLink, createFileRoute } from "@tanstack/react-router";
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -29,6 +30,7 @@ import { dateTime, duration } from "@/lib/format";
 import type { CallListItem, CallStats, InboxItem } from "@/lib/types";
 import { DayBars, HBars } from "@/components/app/charts";
 import {
+  ActorTag,
   AppLink,
   EmptyState,
   ErrorState,
@@ -99,30 +101,23 @@ function Dashboard() {
       {stats.isError && <ErrorState error={stats.error} onRetry={() => stats.refetch()} />}
 
       {waiting.length > 0 && (
-        <Box
-          sx={{
-            mb: 3,
-            p: 2,
-            borderRadius: 1.5,
-            border: "1px solid",
-            borderColor: "warning.main",
-            bgcolor: "action.hover",
-          }}
-        >
-          <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
-            <Typography sx={{ fontWeight: 600 }}>
-              {waiting[0]!.prospectName} is waiting for you in a live demo.
-            </Typography>
+        <Alert
+          severity="warning"
+          sx={{ mb: 3, alignItems: "center" }}
+          action={
             <Button
               component={AppLink}
               to="/app/handoff/$handoffId"
               params={{ handoffId: waiting[0]!.id }}
               variant="contained"
+              size="small"
             >
-              Open
+              Join the call
             </Button>
-          </Stack>
-        </Box>
+          }
+        >
+          <b>{waiting[0]!.prospectName}</b> is waiting for you in a live demo.
+        </Alert>
       )}
 
       {s && (
@@ -163,12 +158,13 @@ function Dashboard() {
             />
           </Grid>
           <Grid size={{ xs: 12, lg: 8 }}>
-            <Section title="Calls in the last 14 days">
-              <DayBars data={s.callsByDay} />
+            <Section fill title="Calls in the last 14 days">
+              <DayBars data={s.callsByDay} height={250} />
             </Section>
           </Grid>
           <Grid size={{ xs: 12, lg: 4 }}>
             <Section
+              fill
               title="What prospects ask about"
               subtitle={`${s.questions} questions in total`}
             >
@@ -185,6 +181,7 @@ function Dashboard() {
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, lg: 8 }}>
           <Section
+            fill
             title="Recent calls"
             action={
               <Button component={RouterLink} to="/app/calls" size="small" variant="text">
@@ -237,7 +234,11 @@ function Dashboard() {
                       <TableCell>{dateTime(c.startedAt ?? c.createdAt)}</TableCell>
                       <TableCell>{duration(c.durationSec)}</TableCell>
                       <TableCell>
-                        {c.joinedBy ?? <Typography variant="caption">AI only</Typography>}
+                        {c.joinedBy ? (
+                          <ActorTag who="human" label={c.joinedBy} />
+                        ) : (
+                          <ActorTag who="ai" label="AI only" />
+                        )}
                       </TableCell>
                       <TableCell>
                         <StatusChip status={c.status} />
@@ -250,7 +251,11 @@ function Dashboard() {
           </Section>
         </Grid>
         <Grid size={{ xs: 12, lg: 4 }}>
-          <Section title="Share your demo" subtitle="Prospects open this link to request a demo.">
+          <Section
+            fill
+            title="Share your demo"
+            subtitle="Prospects open this link to request a demo."
+          >
             <TextField
               value={link}
               slotProps={{
@@ -268,9 +273,19 @@ function Dashboard() {
                 },
               }}
             />
-            <Stack direction="row" spacing={1} sx={{ mt: 2 }} flexWrap="wrap" useFlexGap>
-              <Chip size="small" variant="outlined" label="Solo mode: AI only" />
-              <Chip size="small" variant="outlined" label="Team mode: AI plus a teammate" />
+            <Stack spacing={1.5} sx={{ mt: 2.5 }}>
+              <Stack direction="row" spacing={1.5} alignItems="flex-start">
+                <ActorTag who="ai" label="Solo mode" />
+                <Typography variant="body2" color="text.secondary">
+                  MetaMate answers alone. A teammate follows up by email.
+                </Typography>
+              </Stack>
+              <Stack direction="row" spacing={1.5} alignItems="flex-start">
+                <ActorTag who="human" label="Team mode" />
+                <Typography variant="body2" color="text.secondary">
+                  MetaMate can add a teammate to the live call.
+                </Typography>
+              </Stack>
             </Stack>
           </Section>
         </Grid>

@@ -29,22 +29,13 @@ import ThumbDownAltOutlinedIcon from "@mui/icons-material/ThumbDownAltOutlined";
 import { api, POLL_MS } from "@/lib/api";
 import { clock, dateTime, duration, SCREEN_LABEL } from "@/lib/format";
 import type { DemoState } from "@/lib/types";
-import { ChatLog } from "@/components/app/ChatLog";
-import { ProductWindow } from "@/components/app/ScreenRenderer";
+import { CallRoom } from "@/components/app/call/CallRoom";
 import { ErrorState, Logo, Spinner, useToast } from "@/components/app/ui";
 
 export const Route = createFileRoute("/_mm/demo/$token")({
   head: () => ({ meta: [{ title: "Your demo · MetaMate" }] }),
   component: DemoRoom,
 });
-
-const SUGGESTIONS = [
-  "Show me reminders",
-  "How do I assign a delivery?",
-  "What does it cost for 25 users?",
-  "Do you have WhatsApp alerts?",
-  "Can I see reports?",
-];
 
 function DemoRoom() {
   const { token } = Route.useParams();
@@ -59,7 +50,6 @@ function DemoRoom() {
   });
   const set = (s: DemoState) => qc.setQueryData(key, s);
   const [accepted, setAccepted] = useState(false);
-  const [text, setText] = useState("");
   const [ending, setEnding] = useState(false);
 
   const start = useMutation({
@@ -69,10 +59,7 @@ function DemoRoom() {
   });
   const send = useMutation({
     mutationFn: (t: string) => api.post<DemoState>(`/demo/${token}/message`, { text: t }),
-    onSuccess: (s) => {
-      set(s);
-      setText("");
-    },
+    onSuccess: set,
     onError: (e: Error) => toast(e.message, "error"),
   });
   const end = useMutation({
@@ -239,187 +226,17 @@ function DemoRoom() {
     if (t.trim() && !busy) send.mutate(t.trim());
   };
 
-  return frame(
-    <>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2.5 }}>
-        <Stack direction="row" spacing={1.5} alignItems="center">
-          <Chip
-            color="primary"
-            icon={
-              <Box
-                sx={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: "50%",
-                  bgcolor: "primary.contrastText",
-                  ml: "8px !important",
-                }}
-              />
-            }
-            label="Live"
-          />
-          <Typography sx={{ fontVariantNumeric: "tabular-nums" }} color="text.secondary">
-            {clock(elapsed)}
-          </Typography>
-        </Stack>
-        <Button
-          color="error"
-          variant="outlined"
-          startIcon={<CallEndIcon />}
-          onClick={() => setEnding(true)}
-        >
-          End call
-        </Button>
-      </Stack>
-
-      {h && h.status === "invited" && (
-        <Alert severity="info" sx={{ mb: 2.5 }}>
-          Inviting {h.name} ({h.role}) to join.{" "}
-          {h.secondsLeft !== null ? `Waiting up to ${h.secondsLeft}s.` : ""}
-          <LinearProgress sx={{ mt: 1 }} />
-        </Alert>
-      )}
-      {h && h.status === "joined" && (
-        <Alert severity="success" sx={{ mb: 2.5 }}>
-          {h.name} ({h.role}) has joined the call. They can see what you have covered so far.
-        </Alert>
-      )}
-      {h && h.status === "booked" && (
-        <Alert severity="info" sx={{ mb: 2.5 }}>
-          Follow-up booked{h.name ? ` with ${h.name}` : ""}: {dateTime(h.slot)}.
-        </Alert>
-      )}
-
-      <Box sx={{ display: "grid", gap: 2.5, gridTemplateColumns: { xs: "1fr", lg: "7fr 5fr" } }}>
-        <Box>
-          <ProductWindow screen={s.screen} url={s.product.url} />
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mt: 1.5 }}>
-            {s.screens.map((x) => (
-              <Chip
-                key={x.key}
-                size="small"
-                variant={x.key === s.screen ? "filled" : "outlined"}
-                color={x.key === s.screen ? "primary" : "default"}
-                label={SCREEN_LABEL[x.key] ?? x.label}
-              />
-            ))}
-          </Stack>
-        </Box>
-        <Card sx={{ p: 2, display: "flex", flexDirection: "column" }}>
-          <ChatLog events={s.events} me="prospect" height={380} />
-          {s.offer && h?.status !== "invited" && (
-            <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
-              <Button
-                variant="contained"
-                size="small"
-                onClick={() => submit("Yes, please")}
-                disabled={busy}
-              >
-                Yes, bring them in
-              </Button>
-              <Button
-                variant="outlined"
-                size="small"
-                onClick={() => submit("No, not now")}
-                disabled={busy}
-              >
-                Not now
-              </Button>
-            </Stack>
-          )}
-          <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1.5 }}>
-            {(s.product.url
-              ? [
-                  ...s.screens.slice(1, 3).map((x) => `Show me ${x.label}`),
-                  "What does it cost for 25 users?",
-                  "Do you have a mobile app?",
-                ]
-              : SUGGESTIONS
-            )
-              .slice(0, 4)
-              .map((x) => (
-                <Chip
-                  key={x}
-                  size="small"
-                  variant="outlined"
-                  clickable
-                  label={x}
-                  onClick={() => submit(x)}
-                  disabled={busy}
-                />
-              ))}
-          </Stack>
-          <Box
-            component="form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit(text);
-            }}
-            sx={{ mt: 1.5 }}
-          >
-            <TextField
-              placeholder="Ask anything about the product"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              autoFocus
-              slotProps={{
-                htmlInput: { maxLength: 500, "aria-label": "Your message" },
-                input: {
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      <IconButton type="submit" aria-label="Send" disabled={!text.trim() || busy}>
-                        <SendIcon />
-                      </IconButton>
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
-          </Box>
-        </Card>
-      </Box>
-
-      <Dialog open={ending} onClose={() => setEnding(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>End the demo?</DialogTitle>
-        <DialogContent>
-          <Typography color="text.secondary" sx={{ mb: 2 }}>
-            How was it? Your answer helps the team improve.
-          </Typography>
-          <Stack direction="row" spacing={1.5}>
-            <Button
-              fullWidth
-              variant="outlined"
-              startIcon={<ThumbUpAltOutlinedIcon />}
-              onClick={() => end.mutate(1)}
-              disabled={end.isPending}
-            >
-              Helpful
-            </Button>
-            <Button
-              fullWidth
-              variant="outlined"
-              startIcon={<ThumbDownAltOutlinedIcon />}
-              onClick={() => end.mutate(-1)}
-              disabled={end.isPending}
-            >
-              Not really
-            </Button>
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
-          <Button variant="text" onClick={() => setEnding(false)}>
-            Keep going
-          </Button>
-          <Button
-            variant="text"
-            color="error"
-            onClick={() => end.mutate(undefined)}
-            disabled={end.isPending}
-          >
-            End without rating
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </>,
+  return (
+    <CallRoom
+      s={s}
+      elapsed={elapsed}
+      busy={busy}
+      onSend={submit}
+      onEnd={(rating) => end.mutate(rating)}
+      ending={ending}
+      setEnding={setEnding}
+      endPending={end.isPending}
+      token={token}
+    />
   );
 }

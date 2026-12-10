@@ -42,6 +42,7 @@ import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateOnly, initials, SCREEN_LABEL } from "@/lib/format";
 import type { LearnStage, Product } from "@/lib/types";
+import { AgentTester } from "@/components/app/AgentTester";
 import { LearningFlow } from "@/components/app/LearningFlow";
 import {
   AppLink,
@@ -418,6 +419,13 @@ function ProductPage() {
             <LearningFlow p={p} />
           </Section>
           <Box sx={{ mb: 3 }} />
+
+          {manage && (
+            <>
+              <AgentTester p={p} />
+              <Box sx={{ mb: 3 }} />
+            </>
+          )}
 
           <Grid container spacing={2.5}>
             <Grid size={12}>

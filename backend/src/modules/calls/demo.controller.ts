@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Public } from '../../common/decorators';
 import { Strict } from '../../common/throttle';
@@ -32,6 +32,12 @@ export class DemoController {
   @Get(':token')
   state(@Param('token', tokenPipe) t: string, @Query(new ZodPipe(afterSchema)) q: z.infer<typeof afterSchema>) {
     return this.engine.state(t, q.after);
+  }
+
+  @Get(':token/frame')
+  @Header('Cache-Control', 'no-store')
+  frame(@Param('token', tokenPipe) t: string, @Query('screen') screen?: string) {
+    return this.engine.frame(t, (screen ?? '/').slice(0, 300));
   }
 
   @Post(':token/start')

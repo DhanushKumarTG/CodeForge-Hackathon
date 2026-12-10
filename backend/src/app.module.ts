@@ -9,6 +9,7 @@ import { DatabaseModule } from './database/database.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CsrfGuard, JwtAuthGuard, PermissionsGuard } from './modules/auth/guards';
+import { AgentModule } from './modules/agent/agent.module';
 import { CallsModule } from './modules/calls/calls.module';
 import { HealthModule } from './modules/health/health.module';
 import { ProductsModule } from './modules/products/products.module';
@@ -38,6 +39,7 @@ import { VoiceModule } from './modules/voice/voice.module';
     RolesModule,
     RoutingModule,
     ProductsModule,
+    AgentModule,
     CallsModule,
     VoiceModule,
     HealthModule,

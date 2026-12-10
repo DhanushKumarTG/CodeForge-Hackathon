@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { returned } from '../../common/db';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
@@ -8,7 +8,11 @@ import { randomToken } from '../../common/crypto';
 import { AuthUser } from '../../common/decorators';
 import { TOPIC_LABELS, Topic } from '../../common/permissions';
 import { AuditService } from '../audit/audit.service';
-import { AgentBrain, RuleBasedBrain, isNo, isYes } from '../agent/agent-brain';
+import { ChatTurn, isNo, isYes } from '../agent/agent-brain';
+import { AgentService } from '../agent/agent.service';
+import { RemoteView } from './remote-view.service';
+import { StreamableFile } from '@nestjs/common';
+import { screensForMap } from '../products/screens';
 import { Candidate, nextSlot, selectCandidates } from '../handoffs/selection';
 import { DEMO_SCREENS } from '../products/sample-map';
 import { EventLike, buildReport, screenLabel, summarise } from './report';
@@ -30,7 +34,7 @@ const HIDDEN_STAGES = new Set(['offered', 'offer_closed']);
 const PROSPECT_TYPES = new Set(['agent_said', 'prospect_said', 'teammate_said', 'action', 'handoff']);
 
 const CALL_SELECT = `
-  select c.*, p.name as product_name, p.url as product_url, p.product_map, e.name as entity_name, e.slug as entity_slug,
+  select c.*, p.name as product_name, p.url as product_url, p.product_map, p.demo_username, p.demo_secret_enc, p.allowed_domains, e.name as entity_name, e.slug as entity_slug,
          e.timezone as e_tz, to_char(e.work_start,'HH24:MI') as e_ws, to_char(e.work_end,'HH24:MI') as e_we,
          dr.expires_at as link_expires_at
   from calls c
@@ -44,12 +48,14 @@ const CALL_SELECT = `
  */
 @Injectable()
 export class CallEngine {
-  private readonly brain: AgentBrain = new RuleBasedBrain();
+  private readonly log = new Logger('Call');
 
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
     private readonly cfg: AppConfig,
     private readonly audit: AuditService,
+    private readonly agent: AgentService,
+    private readonly remote: RemoteView,
   ) {}
 
   // ---------------------------------------------------------------- loading
@@ -77,6 +83,9 @@ export class CallEngine {
       `insert into call_events (call_id, at_sec, type, topic, screen, body, meta) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
       [c.id, this.atSec(c), type, extra.topic ?? null, extra.screen ?? null, body, JSON.stringify(extra.meta ?? {})],
     );
+    // One line per moment of a call, so a demo can be followed from the terminal.
+    const detail = [extra.topic && `topic=${extra.topic}`, extra.screen && `screen=${extra.screen}`].filter(Boolean).join(' ');
+    this.log.log(`${String(c.id).slice(0, 8)} t+${this.atSec(c)}s ${type}${detail ? ` ${detail}` : ''}: ${body.replace(/\s+/g, ' ').slice(0, 140)}`);
     return Number(rows[0]!.id);
   }
 
@@ -168,7 +177,26 @@ export class CallEngine {
   }
 
   private screensOf(c: Row) {
-    return this.live(c)?.screens ?? DEMO_SCREENS.map((s) => ({ key: s as string, label: screenLabel(s) }));
+    return screensForMap(c.product_map);
+  }
+
+  /** The recent prospect and agent turns, oldest first, for the model to continue from. */
+  private historyOf(events: Row[]): ChatTurn[] {
+    const turns: ChatTurn[] = events
+      .filter((x) => x.type === 'prospect_said' || x.type === 'agent_said')
+      .map((x) => ({ role: x.type === 'prospect_said' ? 'user' : 'assistant', text: String(x.body) }));
+    return turns.slice(-this.cfg.get('AGENT_HISTORY_TURNS'));
+  }
+
+  /** A picture of the product's current screen for the call window, signed in with the saved demo login. */
+  async frame(token: string, screen: string): Promise<StreamableFile> {
+    const c = await this.loadByToken(token);
+    if (c.status !== 'live') throw new ConflictException('The demo is not live');
+    if (!this.live(c) || !this.remote.canShow(c)) throw new NotFoundException('This product is not shown through a signed-in window');
+    // Only screens the agent learned (or the home page) can be opened, so the link cannot be used to browse anywhere else.
+    const known = new Set(this.screensOf(c).map((s) => s.key));
+    const path = known.has(screen) && screen.startsWith('/') ? screen : '/';
+    return new StreamableFile(await this.remote.frame(c.id, c, path), { type: 'image/jpeg' });
   }
 
   /** Everything the prospect screen needs. Safe to poll. */
@@ -210,7 +238,7 @@ export class CallEngine {
         startedAt: c.started_at ? new Date(c.started_at).toISOString() : null,
         endedAt: c.ended_at ? new Date(c.ended_at).toISOString() : null,
       },
-      product: { name: c.product_name as string, url: this.live(c)?.url ?? null },
+      product: { name: c.product_name as string, url: this.live(c)?.url ?? null, remote: !!this.live(c) && this.remote.canShow(c) },
       entity: { name: c.entity_name as string },
       screen: this.currentScreen(events),
       screens: this.screensOf(c),
@@ -265,6 +293,7 @@ export class CallEngine {
           { meta: { intent: 'greeting' } },
         );
         await this.add(c, 'action', first ? `Opens ${first.name}` : 'Opens the product', { screen: first?.screen ?? 'board' });
+        if (this.live(c) && this.remote.canShow(c)) this.remote.warm(c.id, c);
       }
     }
     return this.state(token);
@@ -305,7 +334,10 @@ export class CallEngine {
         else break;
       }
     }
-    const out = this.brain.respond({
+    const out = await this.agent.respond({
+      productName: c.product_name as string,
+      history: this.historyOf(events),
+      screens: screensForMap(c.product_map),
       text,
       map: c.product_map ?? {},
       currentScreen: this.currentScreen(events),
@@ -332,7 +364,7 @@ export class CallEngine {
           : 'I’ve noted that, and I’ll keep going while we wait for your teammate.',
       );
     }
-    for (const r of replies) await this.add(c, 'agent_said', r, { meta: { intent: out.intent } });
+    for (const r of replies) await this.add(c, 'agent_said', r, { meta: { intent: out.intent, ...(out.trace ? { trace: out.trace } : {}) } });
     if (canOffer && out.offer) {
       await this.add(c, 'handoff', `Offered to bring in ${roleNames[out.offer.topic] ?? 'a teammate'}`, { topic: out.offer.topic, meta: { stage: 'offered', topic: out.offer.topic } });
     }
@@ -342,6 +374,7 @@ export class CallEngine {
   async end(token: string, rating?: -1 | 1) {
     const c = await this.loadByToken(token);
     if (c.status === 'ended') return this.state(token);
+    void this.remote.close(c.id);
     if (c.status === 'lobby') {
       await this.ds.query(`update calls set status = 'ended', ended_at = now(), duration_sec = 0, summary = 'The prospect left before the demo started.' where id = $1`, [c.id]);
       return this.state(token);

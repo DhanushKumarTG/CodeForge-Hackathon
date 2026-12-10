@@ -1,12 +1,18 @@
 import { Box, Stack, Tooltip, Typography, useTheme } from "@mui/material";
 
 /** Small themed bar charts. They read colours from the central theme only. */
-export function DayBars({ data }: { data: { label: string; calls: number }[] }) {
+export function DayBars({
+  data,
+  height = 150,
+}: {
+  data: { label: string; calls: number }[];
+  height?: number;
+}) {
   const theme = useTheme();
   const max = Math.max(1, ...data.map((d) => d.calls));
   return (
     <Box>
-      <Stack direction="row" alignItems="flex-end" spacing={0.75} sx={{ height: 150 }}>
+      <Stack direction="row" alignItems="flex-end" spacing={0.75} sx={{ height }}>
         {data.map((d, i) => (
           <Tooltip
             key={d.label}

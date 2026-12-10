@@ -256,7 +256,7 @@ export interface DemoState {
     startedAt: string | null;
     endedAt: string | null;
   };
-  product: { name: string; url: string | null };
+  product: { name: string; url: string | null; remote?: boolean };
   entity: { name: string };
   screen: string;
   screens: { key: string; label: string }[];
@@ -316,4 +316,30 @@ export interface HandoffDetail {
   events: DemoEvent[];
   lastId: number;
   whisper: { tone: "tip" | "watch" | "gap"; text: string }[];
+}
+
+export interface AgentStatus {
+  mode: "llm" | "rules";
+  reason: string | null;
+  model: string | null;
+}
+
+export interface AgentTrace {
+  brain: "llm" | "rules";
+  model?: string;
+  latencyMs: number;
+  rounds?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  toolCalls?: { name: string; ok: boolean }[];
+  fallbackReason?: string;
+}
+
+export interface AgentTryResult {
+  replies: string[];
+  intent: string;
+  offer?: { topic: string };
+  events: { type: string; topic?: string; screen?: string; body?: string }[];
+  trace?: AgentTrace;
+  status: AgentStatus;
 }

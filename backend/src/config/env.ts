@@ -36,10 +36,37 @@ export const envSchema = z.object({
   DEMO_SLOT_MINUTES: z.coerce.number().int().positive().default(30),
   REQUEST_LINK_TTL_HOURS: z.coerce.number().positive().default(72),
 
+  // --- AI presenter, through OpenRouter. A blank or placeholder key keeps the built-in rule-based agent.
+  OPENROUTER_API_KEY: z.string().default(''),
+  OPENROUTER_BASE_URL: z.string().url().default('https://openrouter.ai/api/v1'),
+  AGENT_BRAIN: z.enum(['llm', 'rules']).default('llm'),
+  AGENT_MODEL: z.string().min(3).default('openai/gpt-4o-mini'),
+  /** Comma-separated model ids OpenRouter tries if the main model is down or rate limited. */
+  AGENT_FALLBACK_MODELS: z.string().default(''),
+  /** 0 or unset = no cap: the model may think and write as long as it needs. */
+  AGENT_MAX_TOKENS: z.coerce.number().int().min(0).default(0),
+  AGENT_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(20000),
+  AGENT_HISTORY_TURNS: z.coerce.number().int().min(2).max(40).default(12),
+  AGENT_DEBUG: bool,
   LEARN_SAMPLE_STEP_MS: z.coerce.number().int().min(0).max(10000).default(1600),
-  CRAWLER_PAGE_LIMIT: z.coerce.number().int().min(1).max(200).default(15),
+  CRAWLER_PAGE_LIMIT: z.coerce.number().int().min(1).max(200).default(50),
   CRAWLER_TIMEOUT_MS: z.coerce.number().int().min(500).default(8000),
   CRAWLER_ALLOW_PRIVATE_HOSTS: bool,
+  /** Learn with a real headless browser (signs in, handles single-page apps). Falls back to plain HTML when it cannot start. */
+  CRAWLER_BROWSER: bool,
+  /** Learn by doing: sign up a test account, sign in and create sample records. Only for products you own and can fill with test data. */
+  CRAWLER_HANDS_ON: bool,
+  /** Show signed-in products in the call window through a server-side browser (needs the learning browser). */
+  REMOTE_VIEW: bool,
+  /** Most signed-in product windows open at once. More are shown the plain way. */
+  REMOTE_VIEW_MAX: z.coerce.number().int().min(1).max(20).default(3),
+  /** Seconds without a request before a product window is closed. */
+  REMOTE_VIEW_IDLE_SECONDS: z.coerce.number().int().min(20).default(120),
+  /** Most browser actions the model may take in one learning run. */
+  CRAWLER_HANDS_ON_STEPS: z.coerce.number().int().min(5).max(300).default(60),
+  /** Path to Chrome or Edge. Leave empty to look in the usual places. */
+  CRAWLER_BROWSER_PATH: z.string().default(''),
+  CRAWLER_NAV_TIMEOUT_MS: z.coerce.number().int().min(1000).default(15000),
 
   SEED_ENTITY_SLUG: z.string().default('tasknest'),
   SEED_ENTITY_NAME: z.string().default('TaskNest Pvt Ltd'),

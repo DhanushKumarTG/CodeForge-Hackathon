@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import * as cheerio from 'cheerio';
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
@@ -25,6 +25,8 @@ function isPrivateAddress(ip: string): boolean {
  */
 @Injectable()
 export class CrawlerService {
+  private readonly log = new Logger('Crawler');
+
   constructor(private readonly cfg: AppConfig) {}
 
   async assertReachableTarget(url: URL): Promise<void> {
@@ -41,6 +43,7 @@ export class CrawlerService {
     const queue: string[] = [start.toString()];
     const seen = new Set<string>(queue);
     const pages: CrawlResult['pages'] = [];
+    this.log.log(`Start ${start.origin} (limit ${limit}, allowed ${[...allowed].join(', ')})`);
 
     while (queue.length && pages.length < limit) {
       const next = queue.shift()!;
@@ -48,14 +51,20 @@ export class CrawlerService {
       try {
         const url = new URL(next);
         await this.assertReachableTarget(url);
+        const t0 = Date.now();
         const res = await fetch(url, {
           redirect: 'follow',
           headers: { 'user-agent': 'MetaMateLearner/1.0 (read-only)' },
           signal: AbortSignal.timeout(this.cfg.get('CRAWLER_TIMEOUT_MS')),
         });
-        if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) continue;
+        this.log.log(`GET ${next} -> ${res.status} ${res.headers.get('content-type') ?? ''} ${Date.now() - t0}ms`);
+        if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) {
+          this.log.warn(`Skipped ${next}: not an HTML page`);
+          continue;
+        }
         html = (await res.text()).slice(0, 1_000_000);
       } catch (e) {
+        this.log.warn(`Could not read ${next}: ${(e as Error).message}`);
         if (pages.length === 0 && next === start.toString()) throw e;
         continue;
       }
@@ -70,6 +79,7 @@ export class CrawlerService {
         .filter(Boolean)
         .slice(0, 8);
       pages.push({ url: next, title, purpose: desc || `Page titled "${title}"`, headings, links: $('a[href]').length, forms: $('form').length });
+      this.log.log(`Read page ${pages.length}: "${title}" (${headings.length} headings, ${$('a[href]').length} links, ${$('form').length} forms)`);
       await onPage(pages.length, next);
 
       $('a[href]').each((_, el) => {
@@ -88,6 +98,7 @@ export class CrawlerService {
       });
     }
 
+    this.log.log(`Finished: ${pages.length} page(s), ${queue.length} queued link(s) left unread`);
     const features = pages.map((p) => ({
       name: p.title,
       purpose: p.purpose,

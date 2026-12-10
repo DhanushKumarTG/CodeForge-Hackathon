@@ -1,7 +1,18 @@
 import type { ProductMap } from '../../database/entities';
 import { TOPIC_LABELS, Topic } from '../../common/permissions';
 
+export interface ChatTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
 export interface BrainInput {
+  /** The product being demoed. Optional so the simple rule-based brain can ignore it. */
+  productName?: string;
+  /** Recent conversation, oldest first. The last turn is usually the prospect's current message. */
+  history?: ChatTurn[];
+  /** The pages that can be shown in the demo window. */
+  screens?: { key: string; label: string }[];
   text: string;
   map: ProductMap;
   currentScreen: string | null;
@@ -19,7 +30,21 @@ export type BrainEvent =
   | { type: 'feature_gap'; body: string; meta?: Record<string, unknown> }
   | { type: 'action'; screen: string; body: string };
 
+/** How one answer was produced. Stored with the reply so any answer can be explained later. */
+export interface BrainTrace {
+  brain: 'llm' | 'rules';
+  model?: string;
+  latencyMs: number;
+  rounds?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  toolCalls?: { name: string; ok: boolean }[];
+  /** Why the rule-based brain answered instead of the model. */
+  fallbackReason?: string;
+}
+
 export interface BrainOutput {
+  trace?: BrainTrace;
   replies: string[];
   events: BrainEvent[];
   /** When set, the agent has offered to bring a person in and is waiting for a yes or no. */
@@ -28,11 +53,19 @@ export interface BrainOutput {
 }
 
 /**
- * Rule-based agent. It is deliberately a plain interface (text in, replies and events out), so a
- * language model can replace it later without touching the call, handoff or report code.
+ * The agent contract: text in, replies and events out. The rule-based brain and the OpenRouter
+ * brain both implement it, so calls, handoffs and reports never know which one answered.
  */
 export interface AgentBrain {
-  respond(input: BrainInput): BrainOutput;
+  respond(input: BrainInput): BrainOutput | Promise<BrainOutput>;
+}
+
+/** The topic a message is about, by keywords. Used as a safety net under the language model. */
+export function guessTopic(text: string): Topic | null {
+  for (const topic of ['pricing', 'security', 'custom_setup', 'existing_account', 'integrations'] as Topic[]) {
+    if (TOPIC_KEYWORDS[topic].test(text)) return topic;
+  }
+  return null;
 }
 
 const TOPIC_KEYWORDS: Record<Topic, RegExp> = {

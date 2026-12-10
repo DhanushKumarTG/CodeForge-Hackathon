@@ -16,6 +16,9 @@ import {
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import ConfirmationNumberOutlinedIcon from "@mui/icons-material/ConfirmationNumberOutlined";
+import ExploreOffOutlinedIcon from "@mui/icons-material/ExploreOffOutlined";
+import ExtensionOutlinedIcon from "@mui/icons-material/ExtensionOutlined";
+import QuestionAnswerOutlinedIcon from "@mui/icons-material/QuestionAnswerOutlined";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ago, dateOnly } from "@/lib/format";
@@ -27,6 +30,7 @@ import {
   PageHeader,
   PageLoading,
   Section,
+  StatCard,
   StatusChip,
   useToast,
 } from "@/components/app/ui";
@@ -68,6 +72,8 @@ function VoicePage() {
   if (v.isLoading) return <PageLoading />;
   if (v.isError) return <ErrorState error={v.error} onRetry={() => v.refetch()} />;
   const d = v.data!;
+  const totalQuestions = d.topics.reduce((n, t) => n + t.count, 0);
+  const lostMoments = d.confusing.reduce((n, c) => n + c.count, 0);
 
   return (
     <>
@@ -75,9 +81,49 @@ function VoicePage() {
         title="Product Voice"
         subtitle="What prospects asked for and where they got lost, across every demo. Use it to decide what to build or explain better."
       />
+      <Grid container spacing={2.5} sx={{ mb: 2.5 }}>
+        <Grid size={{ xs: 6, lg: 3 }}>
+          <StatCard
+            label="Questions asked"
+            value={totalQuestions}
+            hint="Across every demo"
+            icon={<QuestionAnswerOutlinedIcon />}
+            tone="ai"
+          />
+        </Grid>
+        <Grid size={{ xs: 6, lg: 3 }}>
+          <StatCard
+            label="Missing features"
+            value={d.gaps.length}
+            hint="Asked for, not in the product"
+            icon={<ExtensionOutlinedIcon />}
+            tone="violet"
+          />
+        </Grid>
+        <Grid size={{ xs: 6, lg: 3 }}>
+          <StatCard
+            label="Lost moments"
+            value={lostMoments}
+            hint="Where prospects got confused"
+            icon={<ExploreOffOutlinedIcon />}
+            tone="orange"
+          />
+        </Grid>
+        <Grid size={{ xs: 6, lg: 3 }}>
+          <StatCard
+            label="Draft tickets"
+            value={tickets.data?.length ?? 0}
+            hint="Ready for your tracker"
+            icon={<ConfirmationNumberOutlinedIcon />}
+            tone="human"
+          />
+        </Grid>
+      </Grid>
+
       <Grid container spacing={2.5}>
-        <Grid size={{ xs: 12, lg: 7 }}>
+        <Grid size={{ xs: 12, lg: 8 }}>
           <Section
+            fill
             title="Most asked-for features"
             subtitle="Things prospects wanted that the product does not do today"
           >
@@ -130,36 +176,36 @@ function VoicePage() {
             )}
           </Section>
         </Grid>
-        <Grid size={{ xs: 12, lg: 5 }}>
-          <Stack spacing={2.5}>
-            <Section title="Where prospects get lost" subtitle="Screens that caused confusion">
-              {d.confusing.length === 0 ? (
-                <Typography color="text.secondary">No confusion recorded.</Typography>
-              ) : (
-                <HBars
-                  tone="orange"
-                  items={d.confusing.map((c) => ({
-                    label: c.label,
-                    value: c.count,
-                    note: `${c.count} time${c.count === 1 ? "" : "s"}`,
-                  }))}
-                />
-              )}
-            </Section>
-            <Section title="Topics asked about">
-              {d.topics.length === 0 ? (
-                <Typography color="text.secondary">No topics yet.</Typography>
-              ) : (
-                <HBars
-                  tone="violet"
-                  items={d.topics.map((t) => ({ label: t.label, value: t.count }))}
-                />
-              )}
-            </Section>
-          </Stack>
+        <Grid size={{ xs: 12, lg: 4 }}>
+          <Section fill title="Topics asked about">
+            {d.topics.length === 0 ? (
+              <Typography color="text.secondary">No topics yet.</Typography>
+            ) : (
+              <HBars
+                tone="violet"
+                items={d.topics.map((t) => ({ label: t.label, value: t.count }))}
+              />
+            )}
+          </Section>
         </Grid>
-        <Grid size={{ xs: 12, lg: 6 }}>
-          <Section title="Latest questions">
+        <Grid size={{ xs: 12, md: 6, lg: 4 }}>
+          <Section fill title="Where prospects get lost" subtitle="Screens that caused confusion">
+            {d.confusing.length === 0 ? (
+              <Typography color="text.secondary">No confusion recorded.</Typography>
+            ) : (
+              <HBars
+                tone="orange"
+                items={d.confusing.map((c) => ({
+                  label: c.label,
+                  value: c.count,
+                  note: `${c.count} time${c.count === 1 ? "" : "s"}`,
+                }))}
+              />
+            )}
+          </Section>
+        </Grid>
+        <Grid size={{ xs: 12, md: 6, lg: 4 }}>
+          <Section fill title="Latest questions">
             <Stack spacing={1.5}>
               {d.recent.map((r) => (
                 <Box key={r.id}>
@@ -176,8 +222,8 @@ function VoicePage() {
             </Stack>
           </Section>
         </Grid>
-        <Grid size={{ xs: 12, lg: 6 }}>
-          <Section title="Draft tickets" subtitle="Ready to copy into your tracker">
+        <Grid size={{ xs: 12, lg: 4 }}>
+          <Section fill title="Draft tickets" subtitle="Ready to copy into your tracker">
             {(tickets.data?.length ?? 0) === 0 ? (
               <Typography color="text.secondary">
                 No tickets yet. Draft one from a missing feature.
@@ -206,7 +252,7 @@ function VoicePage() {
                         size="small"
                         value={t.status}
                         onChange={(e) => setStatus.mutate({ id: t.id, status: e.target.value })}
-                        sx={{ width: 110 }}
+                        sx={{ width: 110, flexShrink: 0 }}
                         aria-label="Ticket status"
                       >
                         {["draft", "open", "closed"].map((s) => (
