@@ -33,3 +33,4 @@ dist-ssr
 
 # Impeccable design-hook cache (local paths)
 .impeccable/hook.cache.json
+.neon

@@ -62,7 +62,19 @@ npm run dev      # local dev server
 npm run test     # unit tests (vitest)
 npm run lint     # eslint + prettier
 npm run build    # production build
+npm start        # run the production build (reads .env.local)
 ```
+
+### Database (Neon Postgres)
+
+The app is linked to a Neon project. Its config is in `neon.ts`, and the project link is in `.neon`, which is not committed.
+
+- **Connection strings.** `neon deploy` or `neon env pull` writes them to `.env.local`, which is gitignored and must never be committed:
+  - `DATABASE_URL` is pooled, for app queries.
+  - `DATABASE_URL_UNPOOLED` is direct, for migrations and dumps.
+- **Server code** queries through `db()` in `src/lib/db.server.ts`, which wraps Neon's serverless driver over HTTP. Import it only from server routes or server functions, never from a component.
+- **Health check.** `GET /api/health` runs `select 1`. It returns `{"ok":true}` when the database is reachable, and HTTP 503 when it isn't.
+- **Hosting.** On a host, set `DATABASE_URL` in the host's environment settings.
 
 ### Where things live
 
