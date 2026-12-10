@@ -32,6 +32,7 @@ import PhoneInTalkOutlinedIcon from "@mui/icons-material/PhoneInTalkOutlined";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
 import RecordVoiceOverOutlinedIcon from "@mui/icons-material/RecordVoiceOverOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
+import CodeOutlinedIcon from "@mui/icons-material/CodeOutlined";
 import AltRouteOutlinedIcon from "@mui/icons-material/AltRouteOutlined";
 import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
 import AdminPanelSettingsOutlinedIcon from "@mui/icons-material/AdminPanelSettingsOutlined";
@@ -82,6 +83,17 @@ const NAV: { group: string; items: NavItem[] }[] = [
         label: "Product Voice",
         icon: <RecordVoiceOverOutlinedIcon />,
         any: ["voice.read"],
+      },
+    ],
+  },
+  {
+    group: "Integrate",
+    items: [
+      {
+        to: "/app/integrations",
+        label: "Embed a demo",
+        icon: <CodeOutlinedIcon />,
+        any: ["product.read"],
       },
     ],
   },

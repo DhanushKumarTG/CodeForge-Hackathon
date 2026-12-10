@@ -1,5 +1,6 @@
 /** One place that talks to the backend. Every screen goes through `api`. */
 const BASE = (import.meta.env["VITE_API_URL"] as string | undefined) ?? "/api";
+export const API_BASE_URL = BASE;
 export const POLL_MS = Number(import.meta.env["VITE_POLL_MS"] ?? 2000);
 export const DEFAULT_WORKSPACE =
   (import.meta.env["VITE_DEFAULT_WORKSPACE"] as string | undefined) ?? "";

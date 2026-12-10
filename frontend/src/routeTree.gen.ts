@@ -17,6 +17,7 @@ import { Route as MmSignupRouteImport } from './routes/_mm.signup'
 import { Route as MmAppIndexRouteImport } from './routes/_mm.app.index'
 import { Route as MmAppCompanyRouteImport } from './routes/_mm.app.company'
 import { Route as MmAppInboxRouteImport } from './routes/_mm.app.inbox'
+import { Route as MmAppIntegrationsRouteImport } from './routes/_mm.app.integrations'
 import { Route as MmAppProductRouteImport } from './routes/_mm.app.product'
 import { Route as MmAppRolesRouteImport } from './routes/_mm.app.roles'
 import { Route as MmAppRoutingRouteImport } from './routes/_mm.app.routing'
@@ -24,6 +25,7 @@ import { Route as MmAppUsersRouteImport } from './routes/_mm.app.users'
 import { Route as MmAppVoiceRouteImport } from './routes/_mm.app.voice'
 import { Route as MmDemoIndexRouteImport } from './routes/_mm.demo.index'
 import { Route as MmDemoTokenRouteImport } from './routes/_mm.demo.$token'
+import { Route as MmMeetingTokenRouteImport } from './routes/_mm.meeting.$token'
 import { Route as MmAppCallsIndexRouteImport } from './routes/_mm.app.calls.index'
 import { Route as MmAppCallsCallIdRouteImport } from './routes/_mm.app.calls.$callId'
 import { Route as MmAppHandoffHandoffIdRouteImport } from './routes/_mm.app.handoff.$handoffId'
@@ -67,6 +69,11 @@ const MmAppInboxRoute = MmAppInboxRouteImport.update({
   path: '/inbox',
   getParentRoute: () => MmAppRoute,
 } as any)
+const MmAppIntegrationsRoute = MmAppIntegrationsRouteImport.update({
+  id: '/integrations',
+  path: '/integrations',
+  getParentRoute: () => MmAppRoute,
+} as any)
 const MmAppProductRoute = MmAppProductRouteImport.update({
   id: '/product',
   path: '/product',
@@ -102,6 +109,11 @@ const MmDemoTokenRoute = MmDemoTokenRouteImport.update({
   path: '/demo/$token',
   getParentRoute: () => MmRoute,
 } as any)
+const MmMeetingTokenRoute = MmMeetingTokenRouteImport.update({
+  id: '/meeting/$token',
+  path: '/meeting/$token',
+  getParentRoute: () => MmRoute,
+} as any)
 const MmAppCallsIndexRoute = MmAppCallsIndexRouteImport.update({
   id: '/calls/',
   path: '/calls/',
@@ -125,12 +137,14 @@ export interface FileRoutesByFullPath {
   '/signup': typeof MmSignupRoute
   '/app/company': typeof MmAppCompanyRoute
   '/app/inbox': typeof MmAppInboxRoute
+  '/app/integrations': typeof MmAppIntegrationsRoute
   '/app/product': typeof MmAppProductRoute
   '/app/roles': typeof MmAppRolesRoute
   '/app/routing': typeof MmAppRoutingRoute
   '/app/users': typeof MmAppUsersRoute
   '/app/voice': typeof MmAppVoiceRoute
   '/demo/$token': typeof MmDemoTokenRoute
+  '/meeting/$token': typeof MmMeetingTokenRoute
   '/app/': typeof MmAppIndexRoute
   '/demo/': typeof MmDemoIndexRoute
   '/app/calls/$callId': typeof MmAppCallsCallIdRoute
@@ -143,12 +157,14 @@ export interface FileRoutesByTo {
   '/signup': typeof MmSignupRoute
   '/app/company': typeof MmAppCompanyRoute
   '/app/inbox': typeof MmAppInboxRoute
+  '/app/integrations': typeof MmAppIntegrationsRoute
   '/app/product': typeof MmAppProductRoute
   '/app/roles': typeof MmAppRolesRoute
   '/app/routing': typeof MmAppRoutingRoute
   '/app/users': typeof MmAppUsersRoute
   '/app/voice': typeof MmAppVoiceRoute
   '/demo/$token': typeof MmDemoTokenRoute
+  '/meeting/$token': typeof MmMeetingTokenRoute
   '/app': typeof MmAppIndexRoute
   '/demo': typeof MmDemoIndexRoute
   '/app/calls/$callId': typeof MmAppCallsCallIdRoute
@@ -164,12 +180,14 @@ export interface FileRoutesById {
   '/_mm/signup': typeof MmSignupRoute
   '/_mm/app/company': typeof MmAppCompanyRoute
   '/_mm/app/inbox': typeof MmAppInboxRoute
+  '/_mm/app/integrations': typeof MmAppIntegrationsRoute
   '/_mm/app/product': typeof MmAppProductRoute
   '/_mm/app/roles': typeof MmAppRolesRoute
   '/_mm/app/routing': typeof MmAppRoutingRoute
   '/_mm/app/users': typeof MmAppUsersRoute
   '/_mm/app/voice': typeof MmAppVoiceRoute
   '/_mm/demo/$token': typeof MmDemoTokenRoute
+  '/_mm/meeting/$token': typeof MmMeetingTokenRoute
   '/_mm/app/': typeof MmAppIndexRoute
   '/_mm/demo/': typeof MmDemoIndexRoute
   '/_mm/app/calls/$callId': typeof MmAppCallsCallIdRoute
@@ -185,12 +203,14 @@ export interface FileRouteTypes {
     | '/signup'
     | '/app/company'
     | '/app/inbox'
+    | '/app/integrations'
     | '/app/product'
     | '/app/roles'
     | '/app/routing'
     | '/app/users'
     | '/app/voice'
     | '/demo/$token'
+    | '/meeting/$token'
     | '/app/'
     | '/demo/'
     | '/app/calls/$callId'
@@ -203,12 +223,14 @@ export interface FileRouteTypes {
     | '/signup'
     | '/app/company'
     | '/app/inbox'
+    | '/app/integrations'
     | '/app/product'
     | '/app/roles'
     | '/app/routing'
     | '/app/users'
     | '/app/voice'
     | '/demo/$token'
+    | '/meeting/$token'
     | '/app'
     | '/demo'
     | '/app/calls/$callId'
@@ -223,12 +245,14 @@ export interface FileRouteTypes {
     | '/_mm/signup'
     | '/_mm/app/company'
     | '/_mm/app/inbox'
+    | '/_mm/app/integrations'
     | '/_mm/app/product'
     | '/_mm/app/roles'
     | '/_mm/app/routing'
     | '/_mm/app/users'
     | '/_mm/app/voice'
     | '/_mm/demo/$token'
+    | '/_mm/meeting/$token'
     | '/_mm/app/'
     | '/_mm/demo/'
     | '/_mm/app/calls/$callId'
@@ -299,6 +323,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MmAppInboxRouteImport
       parentRoute: typeof MmAppRoute
     }
+    '/_mm/app/integrations': {
+      id: '/_mm/app/integrations'
+      path: '/integrations'
+      fullPath: '/app/integrations'
+      preLoaderRoute: typeof MmAppIntegrationsRouteImport
+      parentRoute: typeof MmAppRoute
+    }
     '/_mm/app/product': {
       id: '/_mm/app/product'
       path: '/product'
@@ -348,6 +379,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MmDemoTokenRouteImport
       parentRoute: typeof MmRoute
     }
+    '/_mm/meeting/$token': {
+      id: '/_mm/meeting/$token'
+      path: '/meeting/$token'
+      fullPath: '/meeting/$token'
+      preLoaderRoute: typeof MmMeetingTokenRouteImport
+      parentRoute: typeof MmRoute
+    }
     '/_mm/app/calls/': {
       id: '/_mm/app/calls/'
       path: '/calls'
@@ -375,6 +413,7 @@ declare module '@tanstack/react-router' {
 interface MmAppRouteChildren {
   MmAppCompanyRoute: typeof MmAppCompanyRoute
   MmAppInboxRoute: typeof MmAppInboxRoute
+  MmAppIntegrationsRoute: typeof MmAppIntegrationsRoute
   MmAppProductRoute: typeof MmAppProductRoute
   MmAppRolesRoute: typeof MmAppRolesRoute
   MmAppRoutingRoute: typeof MmAppRoutingRoute
@@ -389,6 +428,7 @@ interface MmAppRouteChildren {
 const MmAppRouteChildren: MmAppRouteChildren = {
   MmAppCompanyRoute: MmAppCompanyRoute,
   MmAppInboxRoute: MmAppInboxRoute,
+  MmAppIntegrationsRoute: MmAppIntegrationsRoute,
   MmAppProductRoute: MmAppProductRoute,
   MmAppRolesRoute: MmAppRolesRoute,
   MmAppRoutingRoute: MmAppRoutingRoute,
@@ -407,6 +447,7 @@ interface MmRouteChildren {
   MmLoginRoute: typeof MmLoginRoute
   MmSignupRoute: typeof MmSignupRoute
   MmDemoTokenRoute: typeof MmDemoTokenRoute
+  MmMeetingTokenRoute: typeof MmMeetingTokenRoute
   MmDemoIndexRoute: typeof MmDemoIndexRoute
 }
 
@@ -415,6 +456,7 @@ const MmRouteChildren: MmRouteChildren = {
   MmLoginRoute: MmLoginRoute,
   MmSignupRoute: MmSignupRoute,
   MmDemoTokenRoute: MmDemoTokenRoute,
+  MmMeetingTokenRoute: MmMeetingTokenRoute,
   MmDemoIndexRoute: MmDemoIndexRoute,
 }
 

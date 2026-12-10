@@ -94,6 +94,21 @@ export class Product {
   @Column({ type: 'timestamptz' }) updatedAt: Date;
 }
 
+@Entity('meeting_sessions')
+export class MeetingSession {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column() entityId: string;
+  @Index() @Column() productId: string;
+  @Column() roomName: string;
+  @Column() tokenHash: string;
+  @Column({ type: 'text' }) tokenEnc: string;
+  @Column() status: 'created' | 'active' | 'ended';
+  @Column({ type: 'uuid', nullable: true }) createdBy: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) startedAt: Date | null;
+  @Column({ type: 'timestamptz', nullable: true }) endedAt: Date | null;
+  @Column({ type: 'timestamptz' }) createdAt: Date;
+}
+
 export interface LearnProgress {
   stage: number;
   stages: { key: string; label: string; status: 'pending' | 'running' | 'done' | 'failed'; detail?: string }[];
@@ -242,6 +257,7 @@ export const ALL_ENTITIES = [
   UserRole,
   Product,
   ProductRoute,
+  MeetingSession,
   RoutingRule,
   DemoRequest,
   Call,
