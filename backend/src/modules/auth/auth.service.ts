@@ -160,6 +160,11 @@ export class AuthService {
     return this.jwt.verifyAsync(token, { secret: this.cfg.get('JWT_SECRET'), algorithms: ['HS256'] });
   }
 
+  /** Issue a session token for an externally authenticated user (used by the OAuth callback). */
+  issueToken(userId: string, entityId: string): Promise<string> {
+    return this.sign(userId, entityId);
+  }
+
   private sign(userId: string, entityId: string): Promise<string> {
     return this.jwt.signAsync(
       { sub: userId, eid: entityId },

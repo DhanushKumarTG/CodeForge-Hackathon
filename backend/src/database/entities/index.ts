@@ -224,6 +224,25 @@ export class CallFeedback {
   @Column({ type: 'timestamptz' }) createdAt: Date;
 }
 
+@Entity('oauth_connections')
+export class OAuthConnection {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column() userId: string;
+  @Index() @Column() entityId: string;
+  @Column() provider: 'google' | 'microsoft';
+  @Column() purpose: 'identity' | 'calendar';
+  @Column() providerUserId: string;
+  @Column() email: string;
+  @Column() accessTokenEnc: string;
+  @Column({ type: 'text', nullable: true }) refreshTokenEnc: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) tokenExpiresAt: Date | null;
+  @Column({ default: '' }) scope: string;
+  @Column({ type: 'jsonb', default: {} }) profileJson: Record<string, unknown>;
+  @Column({ type: 'text', nullable: true }) lastError: string | null;
+  @Column({ type: 'timestamptz' }) createdAt: Date;
+  @Column({ type: 'timestamptz' }) updatedAt: Date;
+}
+
 @Entity('handoffs')
 export class Handoff {
   @PrimaryGeneratedColumn('uuid') id: string;
@@ -277,6 +296,7 @@ export const ALL_ENTITIES = [
   Call,
   CallEvent,
   CallFeedback,
+  OAuthConnection,
   Handoff,
   Ticket,
   AuditLog,

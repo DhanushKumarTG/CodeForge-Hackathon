@@ -1,3 +1,4 @@
+import { VOICE } from "@/lib/voice-config";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** The browser speech APIs are not in the TypeScript DOM lib everywhere, so they are typed loosely here. */
@@ -8,7 +9,9 @@ interface Recognition {
   onresult:
     | ((e: {
         resultIndex: number;
-        results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>;
+        results: ArrayLike<
+          ArrayLike<{ transcript: string; confidence?: number }> & { isFinal: boolean }
+        >;
       }) => void)
     | null;
   onend: (() => void) | null;
@@ -42,6 +45,10 @@ interface Options {
   agentBusy?: boolean;
   /** Listens whenever true, for a host that owns the mic button. */
   listen?: boolean;
+  /** Keep listening while MetaMate talks, so the person can interrupt. */
+  alwaysListen?: boolean;
+  /** Every phrase heard, including unfinished ones, so "stop" works the moment it is said. */
+  onHeard?: (text: string) => void;
 }
 
 const words = (s: string) =>
@@ -92,7 +99,7 @@ export function fixNames(text: string, names: string[]): string {
 }
 
 /** How long to wait after MetaMate stops talking before listening, so the room's echo dies down. */
-const ECHO_TAIL_MS = 700;
+const ECHO_TAIL_MS = VOICE.echoTailMs;
 
 /**
  * The call's audio, using only what the browser provides (no cloud service, no key):
@@ -105,6 +112,8 @@ export function useCallVoice({
   onTranscript,
   agentBusy = false,
   listen: forced,
+  alwaysListen = false,
+  onHeard,
 }: Options) {
   const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
   const Ctor = recognitionCtor();
@@ -153,8 +162,10 @@ export function useCallVoice({
   /* ---- mic: listen while on, but pause while MetaMate is talking so it does not hear itself ---- */
   const latest = useRef(onTranscript);
   latest.current = onTranscript;
+  const heardCb = useRef(onHeard);
+  heardCb.current = onHeard;
   useEffect(() => {
-    if (!micOn || agentSpeaking || agentBusy || !Ctor) return;
+    if (!micOn || (!alwaysListen && (agentSpeaking || agentBusy)) || !Ctor) return;
     let rec: Recognition | null = null;
     let keep = true;
     const listen = () => {
@@ -167,9 +178,12 @@ export function useCallVoice({
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const r = e.results[i]!;
           const t = r[0]?.transcript ?? "";
+          if (t.trim()) heardCb.current?.(t.trim());
           if (r.isFinal) {
             setHeard("");
-            if (t.trim()) latest.current(t.trim());
+            // Chrome reports 0 when it has no score; a low score is noise or a cough, not speech.
+            const score = r[0]?.confidence ?? 0;
+            if (t.trim() && (score === 0 || score >= VOICE.minConfidence)) latest.current(t.trim());
           } else interim += t;
         }
         if (interim) setHeard(interim);
@@ -209,7 +223,7 @@ export function useCallVoice({
       }
       setHeard("");
     };
-  }, [micOn, agentSpeaking, agentBusy, Ctor]);
+  }, [micOn, agentSpeaking, agentBusy, alwaysListen, Ctor]);
 
   const toggleMic = useCallback(() => {
     if (!canListen) {

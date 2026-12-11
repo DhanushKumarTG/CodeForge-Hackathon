@@ -32,6 +32,14 @@ export interface AuthUser {
 
 export type AuthedRequest = Request & { user?: AuthUser };
 
+/** Like CurrentUser but for @OptionalAuth() routes, where an anonymous visitor is allowed. */
+export const OptionalCurrentUser = createParamDecorator(
+  (_: unknown, ctx: ExecutionContext): AuthUser | undefined => {
+    const req = ctx.switchToHttp().getRequest<AuthedRequest>();
+    return req.user;
+  },
+);
+
 export const CurrentUser = createParamDecorator(
   (_: unknown, ctx: ExecutionContext): AuthUser => {
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();

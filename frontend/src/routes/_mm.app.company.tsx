@@ -20,6 +20,18 @@ import { useAuth } from "@/lib/auth";
 import { dateOnly, TIMEZONES } from "@/lib/format";
 import type { Entity, Plan } from "@/lib/types";
 import { ErrorState, PageHeader, PageLoading, Section, useToast } from "@/components/app/ui";
+import { CalendarConnectButton } from "@/components/app/OAuthButtons";
+
+interface OAuthConnection {
+  provider: string;
+  purpose: string;
+  email: string;
+  scope: string;
+  profile?: { picture?: string | null; locale?: string | null; givenName?: string | null; familyName?: string | null };
+  expiresAt: string | null;
+  error: string | null;
+  connectedAt: string;
+}
 
 export const Route = createFileRoute("/_mm/app/company")({
   head: () => ({ meta: [{ title: "Company and plan · MetaMate" }] }),
@@ -61,6 +73,11 @@ function CompanyPage() {
   const toast = useToast();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["entity"], queryFn: () => api.get<Entity>("/entity") });
+  const connections = useQuery({
+    queryKey: ["oauth-connections"],
+    queryFn: () => api.get<OAuthConnection[]>("/oauth/connections"),
+  });
+  const googleCalendar = connections.data?.find((c) => c.provider === "google" && c.purpose === "calendar");
   const [f, setF] = useState({
     name: "",
     website: "",
@@ -244,6 +261,35 @@ function CompanyPage() {
                 </Button>
               </Box>
             )}
+          </Section>
+        </Grid>
+        <Grid size={12}>
+          <Section
+            title="Calendar connection"
+            subtitle="Let MetaMate check your real free/busy times so it only invites you when you are actually free."
+          >
+            <Stack spacing={1.5}>
+              {googleCalendar ? (
+                <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap" useFlexGap>
+                  <Chip size="small" color="success" label="Google Calendar connected" />
+                  <Typography variant="body2" color="text.secondary">
+                    {googleCalendar.email}
+                  </Typography>
+                  {googleCalendar.error && (
+                    <Typography variant="caption" color="error">
+                      {googleCalendar.error}
+                    </Typography>
+                  )}
+                  <CalendarConnectButton connected />
+                </Stack>
+              ) : (
+                <CalendarConnectButton connected={false} />
+              )}
+              <Typography variant="caption" color="text.secondary">
+                MetaMate only reads when you are busy — it never reads event details or writes to your
+                calendar. Microsoft Calendar support is coming soon.
+              </Typography>
+            </Stack>
           </Section>
         </Grid>
       </Grid>

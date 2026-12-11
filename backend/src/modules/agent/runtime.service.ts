@@ -209,6 +209,14 @@ export class AgentRuntimeService implements OnModuleDestroy {
     await this.speak(s, text);
   }
 
+  /** Moves the visible mouse to the control named `label` on the page that is showing, then refreshes the picture. */
+  async point(callId: string, label: string): Promise<void> {
+    const s = this.sessions.get(callId);
+    if (!s?.browser?.ready) return;
+    await s.browser.pointAt(label, () => this.capture(s));
+    await this.capture(s);
+  }
+
   async show(callId: string, screenId: string): Promise<void> {
     const s = await this.require(callId);
     await this.visit(s, screenId);

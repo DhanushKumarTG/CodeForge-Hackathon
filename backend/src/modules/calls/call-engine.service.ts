@@ -141,6 +141,17 @@ export class CallEngine {
     return pending;
   }
 
+  /** What the presenter is pointing at: the latest action, if it was a point. A page change clears it. */
+  private pointerOf(events: Row[]): { id: number; label: string } | null {
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e.type !== 'action') continue;
+      const label = e.meta?.point;
+      return typeof label === 'string' && label ? { id: Number(e.id), label } : null;
+    }
+    return null;
+  }
+
   private currentScreen(events: Row[]): string {
     for (let i = events.length - 1; i >= 0; i--) if (events[i].type === 'action' && events[i].screen) return events[i].screen;
     return 'board';
@@ -255,7 +266,7 @@ export class CallEngine {
   }
 
   /** A picture of the product's current screen for the call window, signed in with the saved demo login. */
-  async frame(token: string, screen: string): Promise<StreamableFile> {
+  async frame(token: string, screen: string, point = ''): Promise<StreamableFile> {
     const c = await this.loadByToken(token);
     if (c.status !== 'live') throw new ConflictException('The demo is not live');
     const liveNav = this.runtime.frame(c.id);
@@ -264,7 +275,7 @@ export class CallEngine {
     // Only screens the agent learned (or the home page) can be opened, so the link cannot be used to browse anywhere else.
     const known = new Set(this.screensOf(c).map((s) => s.key));
     const path = known.has(screen) && screen.startsWith('/') ? screen : '/';
-    return new StreamableFile(await this.remote.frame(c.id, c, path), { type: 'image/jpeg' });
+    return new StreamableFile(await this.remote.frame(c.id, c, path, point), { type: 'image/jpeg' });
   }
 
   async tts(token: string, id: string): Promise<StreamableFile> {
@@ -330,6 +341,7 @@ export class CallEngine {
       agent: this.runtime.snapshot(c.id),
       entity: { name: c.entity_name as string },
       screen: this.currentScreen(events),
+      pointer: this.pointerOf(events),
       screens: this.screensOf(c),
       events: visible,
       lastId: visible.length ? visible[visible.length - 1]!.id : after,
@@ -453,6 +465,15 @@ export class CallEngine {
         screen: 'screen' in ev ? ev.screen ?? null : null,
         meta: 'meta' in ev ? ev.meta ?? {} : {},
       });
+      // A ticket the prospect asked for appears in the portal's Product Voice page.
+      if (ev.type === 'note' && ev.meta?.['ticket']) {
+        await this.ds.query(`insert into tickets (entity_id, title, body, source, status) values ($1,$2,$3,$4,'open')`, [
+          c.entity_id,
+          ev.body.slice(0, 140),
+          String(ev.meta['details'] ?? '').slice(0, 2000),
+          JSON.stringify({ origin: 'demo_call', callId: c.id, prospect: c.prospect_name }),
+        ]);
+      }
     }
     const canOffer = c.mode === 'team' && !active && !!out.offer;
     const replies = [...out.replies];
@@ -466,8 +487,13 @@ export class CallEngine {
     }
     for (const r of replies) await this.add(c, 'agent_said', r, { meta: { intent: out.intent, ...(out.trace ? { trace: out.trace } : {}) } });
     const shown = out.events.find((ev) => ev.type === 'action' && ev.screen);
-    if (shown && 'screen' in shown && shown.screen) {
-      void this.runtime.show(c.id, shown.screen).catch((e: Error) => this.log.warn(`Show screen: ${e.message}`));
+    // Open the page, then move the mouse to each thing the presenter points at, in the order it was said.
+    const points = out.events.flatMap((ev) => (ev.type === 'action' && typeof ev.meta?.['point'] === 'string' ? [ev.meta['point'] as string] : []));
+    if ((shown && 'screen' in shown && shown.screen) || points.length) {
+      void (async () => {
+        if (shown && 'screen' in shown && shown.screen) await this.runtime.show(c.id, shown.screen);
+        for (const label of points) await this.runtime.point(c.id, label);
+      })().catch((e: Error) => this.log.warn(`Show screen: ${e.message}`));
     }
     const spoken = replies.filter(Boolean).join(' ');
     if (spoken) void this.runtime.announce(c.id, spoken).catch(() => undefined);

@@ -67,7 +67,15 @@ export function useAgentVoice(
     [],
   );
 
-  return { playing };
+  /** Silences MetaMate right now, whether it is a server clip or the browser voice. */
+  const stop = () => {
+    audio.current?.pause();
+    audio.current = null;
+    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    setPlaying(false);
+  };
+
+  return { playing, stop };
 }
 
 export function useDemoMic(token: string, onState: (s: DemoState) => void, enabled: boolean) {

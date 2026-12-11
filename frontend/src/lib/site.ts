@@ -2,7 +2,15 @@ export const BRAND = "MetaMate";
 export const SLOGAN = "Your demo's best teammate.";
 
 // The app lives in this same site. Socials and legal pages are still placeholders.
-export const APP_URL = `/demo?workspace=${(import.meta.env["VITE_DEFAULT_WORKSPACE"] as string | undefined) ?? ""}`;
+export const APP_URL = (() => {
+  const query = new URLSearchParams();
+  const workspace = (import.meta.env["VITE_DEMO_WORKSPACE"] ??
+    import.meta.env["VITE_DEFAULT_WORKSPACE"]) as string | undefined;
+  const product = import.meta.env["VITE_DEFAULT_PRODUCT"] as string | undefined;
+  if (workspace) query.set("workspace", workspace);
+  if (product) query.set("product", product);
+  return `/demo?${query.toString()}`;
+})();
 export const SIGNUP_URL = "/signup";
 export const SIGNIN_URL = "/login";
 export const CONTACT_EMAIL = "hello@example.com";

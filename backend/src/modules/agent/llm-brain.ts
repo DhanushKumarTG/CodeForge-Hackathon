@@ -11,6 +11,8 @@ export interface LlmBrainOptions {
   maxTokens: number;
   /** Model calls per turn: one to answer, more only when it used tools and must finish. */
   maxRounds?: number;
+  temperature?: number;
+  reasoningEffort?: 'low' | 'medium' | 'high';
   /** Receives the full prompt and tool calls of each turn. Off in production. */
   debug?: (line: string) => void;
 }
@@ -77,8 +79,8 @@ export class LlmBrain implements AgentBrain {
         messages,
         tools: TOOL_DEFS,
         ...(this.opt.maxTokens > 0 ? { max_tokens: this.opt.maxTokens } : {}),
-        temperature: 0.4,
-        reasoning: { effort: 'low' },
+        temperature: this.opt.temperature ?? 0.3,
+        reasoning: { effort: this.opt.reasoningEffort ?? 'low' },
       });
       const msg = res.choices[0]?.message;
       if (!msg) throw new Error('The model returned no choices');
@@ -102,11 +104,14 @@ export class LlmBrain implements AgentBrain {
     }
 
     // Models sometimes say "let me show you" and forget the tool. Make them do what they said.
-    if (!draft.shownScreen && screens.length && /\b(show you|showing|let me show|here is|here's|take a look|have a look)\b/i.test(texts.join(' '))) {
+    // The voice reads the reply while the window changes, so the window must always match what is being explained:
+    // when the prospect asks about the product and no page was opened, open the best matching one.
+    const talksAboutProduct = input.text.trim().length > 12 && !/^(hi|hello|hey|thanks|thank you|ok|okay|yes|no|bye)\b/i.test(input.text.trim());
+    if (!draft.shownScreen && !draft.offer && screens.length && (talksAboutProduct || /\b(show you|showing|let me show|here is|here's|take a look|have a look)\b/i.test(texts.join(' ')))) {
       try {
         const res = await this.client.chat({
           model: this.opt.model,
-          messages: [...messages, { role: 'assistant', content: texts.join('\n') }, { role: 'user', content: 'Now call show_screen for the page you just offered to show.' }],
+          messages: [...messages, { role: 'assistant', content: texts.join('\n') }, { role: 'user', content: 'Now call show_screen for the page that best matches what the prospect asked and what you just explained. If the page already open is the best match, show that one.' }],
           tools: TOOL_DEFS.filter((t) => (t as { function: { name: string } }).function.name === 'show_screen'),
           tool_choice: { type: 'function', function: { name: 'show_screen' } },
           temperature: 0,

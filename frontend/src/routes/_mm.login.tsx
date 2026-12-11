@@ -15,6 +15,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import VisibilityOffOutlinedIcon from "@mui/icons-material/VisibilityOffOutlined";
 import { AuthLayout } from "@/components/app/AuthLayout";
+import { GoogleSignInButton } from "@/components/app/OAuthButtons";
 import { api } from "@/lib/api";
 import type { Me } from "@/lib/types";
 
@@ -99,6 +100,7 @@ function LoginPage() {
           >
             {login.isPending ? "Signing in…" : "Sign in"}
           </Button>
+          <GoogleSignInButton />
           <Typography variant="body2" color="text.secondary" textAlign="center">
             New company?{" "}
             <Link component={RouterLink} to="/signup" underline="hover" sx={{ color: "accent" }}>

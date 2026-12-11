@@ -82,8 +82,8 @@ export class DemoController {
 
   @Get(':token/frame')
   @Header('Cache-Control', 'no-store')
-  frame(@Param('token', tokenPipe) t: string, @Query('screen') screen?: string) {
-    return this.engine.frame(t, (screen ?? '/').slice(0, 300));
+  frame(@Param('token', tokenPipe) t: string, @Query('screen') screen?: string, @Query('point') point?: string) {
+    return this.engine.frame(t, (screen ?? '/').slice(0, 300), (point ?? '').slice(0, 80));
   }
 
   @Get(':token/tts/:id')
