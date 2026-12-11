@@ -125,6 +125,9 @@ export class UsersService {
   async create(actor: AuthUser, dto: CreateUserDto): Promise<UserView> {
     const defaults = await this.entityDefaults(actor.entityId);
     const passwordHash = await hashPassword(this.cfg.get('DEFAULT_USER_PASSWORD'));
+    // People sign in with the username alone, so it has to be unique across every company.
+    const taken: Row[] = await this.ds.query('select 1 from users where lower(username) = lower($1) limit 1', [dto.username]);
+    if (taken.length) throw new ConflictException('That username is already taken. Choose another.');
     const id = await this.ds.transaction(async (m) => {
       await this.assertSeatAvailable(m, actor.entityId);
       const roles = await this.resolveRoles(m, actor, dto.roleKeys);

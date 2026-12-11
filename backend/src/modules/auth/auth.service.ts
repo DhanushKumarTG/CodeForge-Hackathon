@@ -11,7 +11,8 @@ import { TenantsService, planLimits } from '../tenants/tenants.service';
 import { UsersService } from '../users/users.service';
 
 export const loginSchema = z.object({
-  workspace: z.string().trim().toLowerCase().min(2).max(40),
+  // Optional: the company is found from the username. Older clients may still send it.
+  workspace: z.string().trim().toLowerCase().max(40).optional(),
   username: z.string().trim().min(3).max(60),
   password: z.string().min(1).max(200),
 });
@@ -67,17 +68,29 @@ export class AuthService {
   ) {}
 
   async login(dto: LoginDto): Promise<{ token: string; user: AuthUser }> {
+    const workspace = dto.workspace || null;
     const rows: Row[] = await this.ds.query(
       `select u.id, u.entity_id, u.password_hash, u.status
        from users u join entities e on e.id = u.entity_id
-       where e.slug = $1 and lower(u.username) = lower($2)`,
-      [dto.workspace, dto.username],
+       where lower(u.username) = lower($1) and ($2::text is null or e.slug = $2)
+       limit 5`,
+      [dto.username, workspace],
     );
-    const row = rows[0];
-    const ok = await verifyPassword(dto.password, row?.password_hash ?? DUMMY_HASH);
+    // Usernames are unique across companies, so this is normally one row. Older data may have a clash:
+    // then only the account whose password matches can sign in, and a tie is refused.
+    let row: Row | undefined;
+    let ok = false;
+    if (rows.length === 0) {
+      await verifyPassword(dto.password, DUMMY_HASH);
+    } else {
+      const matches: Row[] = [];
+      for (const r of rows) if (await verifyPassword(dto.password, r.password_hash)) matches.push(r);
+      row = matches.length === 1 ? matches[0] : rows[0];
+      ok = matches.length === 1;
+    }
     if (!row || !ok || row.status !== 'active') {
       if (row) await this.audit.record({ entityId: row.entity_id, actorId: row.id, action: 'auth.login_failed' });
-      throw new UnauthorizedException('Workspace, username or password is not right');
+      throw new UnauthorizedException('Username or password is not right');
     }
     await this.ds.query('update users set last_login_at = now() where id = $1', [row.id]);
     const user = await this.users.loadAuthUser(row.id);
@@ -88,6 +101,8 @@ export class AuthService {
 
   async signup(dto: SignupDto): Promise<{ token: string; user: AuthUser }> {
     const hash = await hashPassword(dto.admin.password);
+    const taken: Row[] = await this.ds.query('select 1 from users where lower(username) = lower($1) limit 1', [dto.admin.username]);
+    if (taken.length) throw new ConflictException('That username is already taken. Choose another.');
     const userId = await this.ds.transaction(async (m) => {
       const { entityId, roleIds } = await this.tenants.createWithDefaults(m, {
         slug: dto.entity.slug,

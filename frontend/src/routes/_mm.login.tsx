@@ -15,7 +15,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import VisibilityOffOutlinedIcon from "@mui/icons-material/VisibilityOffOutlined";
 import { AuthLayout } from "@/components/app/AuthLayout";
-import { api, DEFAULT_WORKSPACE } from "@/lib/api";
+import { api } from "@/lib/api";
 import type { Me } from "@/lib/types";
 
 export const Route = createFileRoute("/_mm/login")({
@@ -23,24 +23,16 @@ export const Route = createFileRoute("/_mm/login")({
   component: LoginPage,
 });
 
-const WS_KEY = "mm_workspace";
-
 function LoginPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [workspace, setWorkspace] = useState(
-    () =>
-      (typeof window !== "undefined" ? window.localStorage.getItem(WS_KEY) : null) ??
-      DEFAULT_WORKSPACE,
-  );
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
 
   const login = useMutation({
-    mutationFn: () => api.post<Me>("/auth/login", { workspace, username, password }),
+    mutationFn: () => api.post<Me>("/auth/login", { username, password }),
     onSuccess: (me) => {
-      window.localStorage.setItem(WS_KEY, workspace);
       qc.setQueryData(["me"], me);
       void navigate({
         to:
@@ -63,14 +55,6 @@ function LoginPage() {
       >
         <Stack spacing={2}>
           {login.error && <Alert severity="error">{login.error.message}</Alert>}
-          <TextField
-            label="Company address"
-            value={workspace}
-            onChange={(e) => setWorkspace(e.target.value)}
-            autoComplete="organization"
-            helperText="The short name your company chose, like tasknest"
-            required
-          />
           <TextField
             label="Username"
             value={username}
@@ -111,7 +95,7 @@ function LoginPage() {
             type="submit"
             variant="contained"
             size="large"
-            disabled={login.isPending || !workspace || !username || !password}
+            disabled={login.isPending || !username || !password}
           >
             {login.isPending ? "Signing in…" : "Sign in"}
           </Button>
