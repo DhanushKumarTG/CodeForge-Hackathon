@@ -17,7 +17,7 @@ import { Public } from '../../common/decorators';
 import { Strict } from '../../common/throttle';
 import { ZodPipe } from '../../common/zod.pipe';
 import { MeetingsService } from '../meetings/meetings.service';
-import { CallEngine, RequestDto, requestSchema } from './call-engine.service';
+import { CallEngine, FeedbackDto, feedbackSchema, RequestDto, requestSchema } from './call-engine.service';
 
 const token = z.string().regex(/^[A-Za-z0-9_-]{20,80}$/, 'Invalid link');
 const tokenPipe = new ZodPipe(token);
@@ -25,7 +25,10 @@ const afterSchema = z.object({ after: z.coerce.number().int().min(0).default(0) 
 const startSchema = z.object({ aiNoticeAccepted: z.boolean() });
 const messageSchema = z.object({ text: z.string().trim().min(1).max(500) });
 const meetingAgentSchema = z.object({ name: z.string().trim().min(1).max(80) });
-const endSchema = z.object({ rating: z.union([z.literal(1), z.literal(-1)]).optional() });
+const endSchema = z.object({
+  rating: z.union([z.literal(1), z.literal(-1)]).optional(),
+  feedback: feedbackSchema.optional(),
+});
 
 /** Public endpoints for the prospect. Access is by the unguessable link token only. */
 @Controller('demo')
@@ -115,6 +118,14 @@ export class DemoController {
   @Post(':token/end')
   @HttpCode(200)
   end(@Param('token', tokenPipe) t: string, @Body(new ZodPipe(endSchema)) b: z.infer<typeof endSchema>) {
-    return this.engine.end(t, b.rating);
+    return this.engine.end(t, b.rating, b.feedback as FeedbackDto | undefined);
+  }
+
+  /** Feedback can be submitted after leaving, even if the call was already ended. */
+  @Post(':token/feedback')
+  @HttpCode(200)
+  @Strict()
+  feedback(@Param('token', tokenPipe) t: string, @Body(new ZodPipe(feedbackSchema)) b: FeedbackDto) {
+    return this.engine.saveFeedbackForToken(t, b);
   }
 }

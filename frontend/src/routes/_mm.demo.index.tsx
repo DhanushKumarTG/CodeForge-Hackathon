@@ -10,7 +10,6 @@ import {
   Radio,
   RadioGroup,
   Stack,
-  MenuItem,
   TextField,
   Typography,
 } from "@mui/material";
@@ -38,7 +37,6 @@ function RequestDemo() {
     company: "",
     goal: "",
     mode: "team" as "solo" | "team",
-    productId: productFromLink ?? "",
   });
   const ws = useQuery({
     queryKey: ["workspace", workspace],
@@ -49,13 +47,17 @@ function RequestDemo() {
     enabled: !!workspace,
     retry: false,
   });
+  // The product is fixed by the ?product= link (from "Try it as a prospect"). No picker needed.
+  const productId = productFromLink ?? ws.data?.products[0]?.id;
+  const productName =
+    ws.data?.products.find((x) => x.id === productId)?.name ?? ws.data?.products[0]?.name ?? "the product";
   const req = useMutation({
     mutationFn: () =>
       api.post<{ demoToken: string; meetingToken: string | null }>("/demo/meeting-requests", {
         workspace,
         ...f,
         company: f.company || undefined,
-        productId: f.productId || ws.data?.products[0]?.id,
+        productId,
         goal: f.goal || undefined,
       }),
     // The demo runs in a meeting room (video, the product, MetaMate). If a room could not be made,
@@ -93,7 +95,7 @@ function RequestDemo() {
         </Stack>
         <Card sx={{ p: { xs: 2.5, sm: 4 } }}>
           <Typography variant="h2" component="h1">
-            See {ws.data?.products[0]?.name ?? "the product"} in action
+            See {productName} in action
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 0.75, mb: 3 }}>
             {ws.data
@@ -123,20 +125,6 @@ function RequestDemo() {
             }}
           >
             <Stack spacing={2}>
-              {(ws.data?.products.length ?? 0) > 1 && (
-                <TextField
-                  select
-                  label="Which product would you like to see?"
-                  value={f.productId || ws.data!.products[0]!.id}
-                  onChange={(e) => setF((p) => ({ ...p, productId: e.target.value }))}
-                >
-                  {ws.data!.products.map((x) => (
-                    <MenuItem key={x.id} value={x.id}>
-                      {x.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              )}
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                 <TextField
                   label="Your name"

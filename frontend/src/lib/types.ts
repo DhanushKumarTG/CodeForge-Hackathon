@@ -295,6 +295,16 @@ export interface DemoState {
   } | null;
 }
 
+/** The short form shown right after leaving a call. Mirrors the backend feedbackSchema. */
+export interface CallFeedbackInput {
+  stars: number;
+  narrativeSound: "natural" | "awkward" | "clear" | "hard_to_follow";
+  phraseReaction: "fast" | "slow" | "about_right";
+  wouldRecommend?: boolean;
+  foundUseful?: boolean;
+  comment?: string;
+}
+
 export interface InboxItem {
   id: string;
   callId: string;

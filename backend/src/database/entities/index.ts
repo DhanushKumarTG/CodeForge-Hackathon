@@ -212,6 +212,18 @@ export class CallEvent {
   @Column({ type: 'timestamptz' }) createdAt: Date;
 }
 
+@Entity('call_feedback')
+export class CallFeedback {
+  @PrimaryColumn() callId: string;
+  @Column({ type: 'smallint' }) stars: number;
+  @Column() narrativeSound: 'natural' | 'awkward' | 'clear' | 'hard_to_follow';
+  @Column() phraseReaction: 'fast' | 'slow' | 'about_right';
+  @Column({ type: 'boolean', nullable: true }) wouldRecommend: boolean | null;
+  @Column({ type: 'boolean', nullable: true }) foundUseful: boolean | null;
+  @Column({ type: 'text', nullable: true }) comment: string | null;
+  @Column({ type: 'timestamptz' }) createdAt: Date;
+}
+
 @Entity('handoffs')
 export class Handoff {
   @PrimaryGeneratedColumn('uuid') id: string;
@@ -264,6 +276,7 @@ export const ALL_ENTITIES = [
   DemoRequest,
   Call,
   CallEvent,
+  CallFeedback,
   Handoff,
   Ticket,
   AuditLog,
