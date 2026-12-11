@@ -51,3 +51,24 @@ export const TOPIC_LABELS: Record<Topic, string> = {
   security: 'Security and compliance',
   custom_setup: 'Custom setup',
 };
+
+/** Permissions that can never be delegated — the actor must hold them directly. */
+const MUST_HOLD = new Set<Permission>(['entity.manage']);
+
+/** Call-handling permissions user managers may assign without holding them personally. */
+const DELEGATABLE = new Set<Permission>(['calls.read_own', 'handoff.respond']);
+
+/** Whether an actor may put `target` on a role they assign or edit (blocks privilege escalation). */
+export function canGrant(actor: Permission[], target: Permission): boolean {
+  if (actor.includes(target)) return true;
+  if (target === 'calls.read_own' && actor.includes('calls.read_all')) return true;
+  if (MUST_HOLD.has(target)) return false;
+  if (
+    DELEGATABLE.has(target) &&
+    actor.includes('users.manage') &&
+    actor.includes('roles.manage')
+  ) {
+    return true;
+  }
+  return false;
+}
