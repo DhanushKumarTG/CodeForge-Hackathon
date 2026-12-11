@@ -14,6 +14,12 @@ export const envSchema = z.object({
   LOG_LEVEL: z.enum(['error', 'warn', 'log', 'debug', 'verbose']).default('log'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
   PUBLIC_APP_URL: z.string().url().default('http://localhost:3000'),
+  LIVEKIT_URL: z
+    .string()
+    .default('')
+    .refine((url) => !url || /^wss?:\/\//.test(url), 'LIVEKIT_URL must use ws:// or wss://'),
+  LIVEKIT_API_KEY: z.string().default(''),
+  LIVEKIT_API_SECRET: z.string().default(''),
 
   PGHOST: z.string().default('localhost'),
   PGPORT: z.coerce.number().int().default(5432),

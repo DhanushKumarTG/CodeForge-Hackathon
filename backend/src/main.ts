@@ -10,6 +10,7 @@ import { AppModule } from './app.module';
 import { AppConfig } from './config/app-config.service';
 import { runMigrations } from './database/migrator';
 import { DataSource } from 'typeorm';
+import { browserOriginHost, productAllowsOrigin } from './common/origin';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: false });
@@ -27,11 +28,51 @@ async function bootstrap() {
     res.setHeader('x-request-id', req.id);
     next();
   });
-  app.enableCors({
-    origin: cfg.corsOrigins,
-    credentials: true,
+  const corsOptions = {
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['content-type', 'x-metamate-client', 'x-request-id'],
+  };
+  app.enableCors((req, callback) => {
+    const origin = req.header('origin');
+    if (origin && cfg.corsOrigins.includes(origin)) {
+      callback(null, { ...corsOptions, origin, credentials: true });
+      return;
+    }
+
+    const path = req.path.match(
+      /^\/api\/(?:public\/products\/([0-9a-f-]{36})\/meetings|meeting\/create\/([0-9a-f-]{36}))$/i,
+    );
+    const productId = path?.[1] ?? path?.[2];
+    const host = browserOriginHost(origin);
+    if (!origin || !productId || !host) {
+      callback(null, { ...corsOptions, origin: false });
+      return;
+    }
+
+    void app
+      .get(DataSource)
+      .query('select url, allowed_domains from products where id = $1', [productId])
+      .then((rows: { url: string; allowed_domains: string[] }[]) => {
+        const product = rows[0];
+        const allowed =
+          product &&
+          productAllowsOrigin(host, product.url, product.allowed_domains ?? []);
+        callback(null, {
+          ...corsOptions,
+          origin: allowed ? origin : false,
+          credentials: false,
+        });
+      })
+      .catch((error: unknown) => {
+        Logger.error(
+          `Public meeting CORS validation failed: ${error instanceof Error ? error.message : error}`,
+          'CORS',
+        );
+        callback(error instanceof Error ? error : new Error('Public meeting CORS validation failed'), {
+          ...corsOptions,
+          origin: false,
+        });
+      });
   });
   app.setGlobalPrefix('api');
   app.enableShutdownHooks();
@@ -48,6 +89,8 @@ bootstrap().catch((err) => {
   console.error(err instanceof Error ? err.message : err);
   process.exit(1);
 });
+
+
 
 
 

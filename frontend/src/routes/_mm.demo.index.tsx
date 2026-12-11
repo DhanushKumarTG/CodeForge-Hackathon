@@ -19,14 +19,17 @@ import { api, ApiError, DEFAULT_WORKSPACE } from "@/lib/api";
 import { Logo } from "@/components/app/ui";
 
 export const Route = createFileRoute("/_mm/demo/")({
-  validateSearch: (s: Record<string, unknown>): { workspace?: string } =>
-    typeof s["workspace"] === "string" ? { workspace: s["workspace"] } : {},
+  validateSearch: (s: Record<string, unknown>): { workspace?: string; product?: string } => ({
+    ...(typeof s["workspace"] === "string" ? { workspace: s["workspace"] } : {}),
+    // "Try it as a prospect" on a product opens this form with that product already chosen.
+    ...(typeof s["product"] === "string" ? { product: s["product"] } : {}),
+  }),
   head: () => ({ meta: [{ title: "Request a demo · MetaMate" }] }),
   component: RequestDemo,
 });
 
 function RequestDemo() {
-  const { workspace: fromLink } = Route.useSearch();
+  const { workspace: fromLink, product: productFromLink } = Route.useSearch();
   const workspace = fromLink ?? DEFAULT_WORKSPACE;
   const navigate = useNavigate();
   const [f, setF] = useState({
@@ -35,7 +38,7 @@ function RequestDemo() {
     company: "",
     goal: "",
     mode: "team" as "solo" | "team",
-    productId: "",
+    productId: productFromLink ?? "",
   });
   const ws = useQuery({
     queryKey: ["workspace", workspace],
@@ -48,14 +51,23 @@ function RequestDemo() {
   });
   const req = useMutation({
     mutationFn: () =>
-      api.post<{ token: string }>("/demo/requests", {
+      api.post<{ demoToken: string; meetingToken: string | null }>("/demo/meeting-requests", {
         workspace,
         ...f,
         company: f.company || undefined,
         productId: f.productId || ws.data?.products[0]?.id,
         goal: f.goal || undefined,
       }),
-    onSuccess: (r) => navigate({ to: "/demo/$token", params: { token: r.token } }),
+    // The demo runs in a meeting room (video, the product, MetaMate). If a room could not be made,
+    // the plain demo call still works with the same request.
+    onSuccess: (r) =>
+      r.meetingToken
+        ? navigate({
+            to: "/meeting/$token",
+            params: { token: r.meetingToken },
+            search: { name: f.name.trim(), call: r.demoToken },
+          })
+        : navigate({ to: "/demo/$token", params: { token: r.demoToken } }),
   });
   const err = req.error as ApiError | null;
   const set =

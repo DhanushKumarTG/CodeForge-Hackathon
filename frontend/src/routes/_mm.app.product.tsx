@@ -379,7 +379,7 @@ function ProductPage() {
                   <Button
                     component={AppLink}
                     to="/demo"
-                    search={{ workspace: me.entity.slug }}
+                    search={{ workspace: me.entity.slug, product: p.id }}
                     target="_blank"
                     variant="contained"
                     startIcon={<PlayArrowRoundedIcon />}

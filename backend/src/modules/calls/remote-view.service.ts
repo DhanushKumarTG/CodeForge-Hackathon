@@ -78,7 +78,14 @@ export class RemoteView implements OnModuleDestroy {
 
   private async open(callId: string, c: ProductRow): Promise<Session> {
     const t0 = Date.now();
-    if (this.sessions.size >= this.cfg.get('REMOTE_VIEW_MAX')) throw new ServiceUnavailableException('Too many product windows are open');
+    if (this.sessions.size >= this.cfg.get('REMOTE_VIEW_MAX')) {
+      // A watched window asks for a new picture every second or two. One quiet for 15 seconds has no viewer,
+      // so it makes way for the new call instead of turning it away.
+      const quiet = [...this.sessions.entries()].filter(([, s]) => Date.now() - s.last > 15_000).sort((a, b) => a[1].last - b[1].last)[0];
+      if (!quiet) throw new ServiceUnavailableException('Too many product windows are open');
+      this.log.log(`${quiet[0].slice(0, 8)} window closed to make room (no viewer for ${Math.round((Date.now() - quiet[1].last) / 1000)}s)`);
+      await this.close(quiet[0]);
+    }
     const browser = await this.launch();
     const context = await browser.createBrowserContext();
     const page = await context.newPage();

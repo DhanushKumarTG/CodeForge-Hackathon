@@ -141,6 +141,23 @@ export class CallEngine {
     return { name: e.name, slug: e.slug, products: e.products ?? [] };
   }
 
+  /**
+   * The AI presenter for a meeting room. The room (video, people) belongs to the meeting; this opens the
+   * demo call that lets MetaMate talk and show the product inside it. Joining the room is the prospect's
+   * acceptance of the AI notice, which the join screen shows.
+   */
+  async startForMeeting(target: { workspace: string; productId: string }, name: string) {
+    const { token } = await this.createRequest({
+      workspace: target.workspace,
+      productId: target.productId,
+      name,
+      email: `guest-${randomToken(6).toLowerCase().replace(/[^a-z0-9]/g, 'x')}@meeting.invalid`,
+      mode: 'team',
+    });
+    await this.start(token, true);
+    return { token };
+  }
+
   async createRequest(dto: RequestDto) {
     const ent: Row[] = await this.ds.query('select id from entities where slug = $1', [dto.workspace]);
     if (!ent[0]) throw new NotFoundException('We could not find that company');
@@ -165,7 +182,7 @@ export class CallEngine {
       );
     });
     await this.audit.record({ entityId: ent[0].id, actorId: null, action: 'demo.requested', targetType: 'demo_request' });
-    return { token, link: `${this.cfg.get('PUBLIC_APP_URL')}/demo/${token}` };
+    return { token, link: `${this.cfg.get('PUBLIC_APP_URL')}/demo/${token}`, productId: prod[0].id as string };
   }
 
   /** Real products are shown live in the window; the built-in sample uses the drawn screens. */

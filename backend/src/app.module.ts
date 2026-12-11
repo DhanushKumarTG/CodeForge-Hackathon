@@ -12,6 +12,7 @@ import { CsrfGuard, JwtAuthGuard, PermissionsGuard } from './modules/auth/guards
 import { AgentModule } from './modules/agent/agent.module';
 import { CallsModule } from './modules/calls/calls.module';
 import { HealthModule } from './modules/health/health.module';
+import { MeetingsModule } from './modules/meetings/meetings.module';
 import { ProductsModule } from './modules/products/products.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { RoutingModule } from './modules/routing/routing.module';
@@ -41,6 +42,7 @@ import { VoiceModule } from './modules/voice/voice.module';
     ProductsModule,
     AgentModule,
     CallsModule,
+    MeetingsModule,
     VoiceModule,
     HealthModule,
   ],

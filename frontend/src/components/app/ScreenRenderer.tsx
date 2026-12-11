@@ -228,7 +228,7 @@ export function ScreenRenderer({
  * The product as the server's signed-in browser sees it, refreshed a couple of times a second.
  * The next picture is loaded off screen first, so the window never flashes blank.
  */
-function RemoteImage({
+export function RemoteImage({
   token,
   screen,
   height,
@@ -281,12 +281,12 @@ function RemoteImage({
         width: "100%",
         height,
         objectFit: "contain",
-        objectPosition: "top",
-        bgcolor: "#fff",
+        objectPosition: "center top",
+        bgcolor: "transparent",
       }}
     />
   ) : (
-    <Box sx={{ height, display: "grid", placeItems: "center", bgcolor: "background.default" }}>
+    <Box sx={{ height, display: "grid", placeItems: "center" }}>
       <Typography variant="body2" color="text.secondary">
         Signing in to the product…
       </Typography>
