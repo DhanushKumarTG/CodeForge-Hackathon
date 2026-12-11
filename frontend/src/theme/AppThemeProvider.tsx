@@ -8,30 +8,37 @@ import {
   type ReactNode,
 } from "react";
 import { ThemeProvider } from "@mui/material/styles";
-import { THEME_KEY } from "@/lib/theme";
+import { applyTheme, currentTheme } from "@/lib/theme";
 import { createAppTheme } from "./theme";
-import type { Mode } from "./tokens";
+import { DEFAULT_THEME, schemeOf, type Mode, type ThemeId } from "./tokens";
 
 interface ColorMode {
+  /** Which theme is showing. */
+  theme: ThemeId;
+  /** Light or dark, whatever the theme: use this for icons and shadows. */
   mode: Mode;
+  setTheme: (id: ThemeId) => void;
+  /** Quick switch between the plain light and dark themes. */
   toggle: () => void;
 }
-const Ctx = createContext<ColorMode>({ mode: "dark", toggle: () => {} });
+const Ctx = createContext<ColorMode>({
+  theme: DEFAULT_THEME,
+  mode: "dark",
+  setTheme: () => {},
+  toggle: () => {},
+});
 export const useColorMode = () => useContext(Ctx);
 
-const readMode = (): Mode =>
-  document.documentElement.dataset["theme"] === "light" ? "light" : "dark";
-
 /**
- * Applies the one central MUI theme. The mode follows the same data-theme attribute the landing
- * page toggle writes, so both areas always agree.
+ * Applies the one central MUI theme. The theme follows the data-theme attribute that the landing
+ * page and the saved-theme script also use, so every part of the app always agrees.
  */
 export function AppThemeProvider({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<Mode>("dark");
+  const [theme, setThemeState] = useState<ThemeId>(DEFAULT_THEME);
 
   useEffect(() => {
-    setMode(readMode());
-    const observer = new MutationObserver(() => setMode(readMode()));
+    setThemeState(currentTheme());
+    const observer = new MutationObserver(() => setThemeState(currentTheme()));
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme"],
@@ -39,23 +46,21 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     return () => observer.disconnect();
   }, []);
 
-  const toggle = useCallback(() => {
-    const next: Mode = readMode() === "light" ? "dark" : "light";
-    if (next === "light") document.documentElement.dataset["theme"] = "light";
-    else delete document.documentElement.dataset["theme"];
-    try {
-      window.localStorage.setItem(THEME_KEY, next);
-    } catch {
-      /* private mode: the choice just will not persist */
-    }
-  }, []);
+  const setTheme = useCallback((id: ThemeId) => applyTheme(id), []);
+  const toggle = useCallback(
+    () => applyTheme(schemeOf(currentTheme()) === "light" ? "dark" : "light"),
+    [],
+  );
 
-  const theme = useMemo(() => createAppTheme(mode), [mode]);
-  const value = useMemo(() => ({ mode, toggle }), [mode, toggle]);
+  const muiTheme = useMemo(() => createAppTheme(theme), [theme]);
+  const value = useMemo(
+    () => ({ theme, mode: schemeOf(theme), setTheme, toggle }),
+    [theme, setTheme, toggle],
+  );
 
   return (
     <Ctx.Provider value={value}>
-      <ThemeProvider theme={theme}>{children}</ThemeProvider>
+      <ThemeProvider theme={muiTheme}>{children}</ThemeProvider>
     </Ctx.Provider>
   );
 }

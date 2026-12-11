@@ -1,23 +1,18 @@
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { THEME_KEY } from "@/lib/theme";
+import { applyTheme, currentTheme } from "@/lib/theme";
+import { schemeOf } from "@/theme/tokens";
 import { cn } from "@/lib/utils";
 
 export function ThemeToggle({ className }: { className?: string }) {
   const [light, setLight] = useState(false);
-  useEffect(() => setLight(document.documentElement.dataset["theme"] === "light"), []);
+  useEffect(() => setLight(schemeOf(currentTheme()) === "light"), []);
 
   function toggle() {
     const next = !light;
     setLight(next);
-    if (next) document.documentElement.dataset["theme"] = "light";
-    else delete document.documentElement.dataset["theme"];
-    try {
-      window.localStorage.setItem(THEME_KEY, next ? "light" : "dark");
-    } catch {
-      // Storage blocked (private mode): the choice lasts for this visit only.
-    }
+    applyTheme(next ? "light" : "dark");
   }
 
   return (

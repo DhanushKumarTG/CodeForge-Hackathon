@@ -38,12 +38,19 @@ const SAMPLE = [
     for (const s of SAMPLE) {
       const role: { id: string }[] = await ds.query('select id from roles where entity_id = $1 and key = $2', [e.id, s.role]);
       if (!role[0]) continue;
-      const have = await ds.query('select 1 from users where entity_id = $1 and lower(username) = $2', [e.id, s.user]);
-      if (have[0]) continue;
+      // People sign in with the username alone, so it must be unique across companies: a company that
+      // comes after the first gets its own suffix, for example sample.admin.acme.
+      const tag = e.slug.split(/[^a-z0-9]+/)[0];
+      const taken: { entity_id: string; username: string }[] = await ds.query(
+        'select entity_id, username from users where lower(username) = any($1)',
+        [[s.user, `${s.user}.${tag}`]],
+      );
+      if (taken.some((t) => t.entity_id === e.id)) continue;
+      const username = taken.length ? `${s.user}.${tag}` : s.user;
       const row: { id: string }[] = await ds.query(
         `insert into users (entity_id, full_name, username, email, department, timezone, work_start, work_end, languages, password_hash)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
-        [e.id, s.name, s.user, `${s.user}@sample.example`, s.dept, env.SEED_TIMEZONE, env.SEED_WORK_START, env.SEED_WORK_END, s.langs, hash],
+        [e.id, s.name, username, `${username}@sample.example`, s.dept, env.SEED_TIMEZONE, env.SEED_WORK_START, env.SEED_WORK_END, s.langs, hash],
       );
       await ds.query('insert into user_roles (user_id, role_id, priority) values ($1,$2,$3)', [row[0]!.id, role[0].id, 100]);
       added++;

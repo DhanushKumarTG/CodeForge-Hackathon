@@ -1,5 +1,5 @@
 import { alpha, createTheme, type Theme } from "@mui/material/styles";
-import { FONT_MONO, FONT_SANS, RADIUS, TOKENS, type Mode } from "./tokens";
+import { FONT_MONO, FONT_SANS, RADIUS, TOKENS, schemeOf, type ThemeId } from "./tokens";
 
 declare module "@mui/material/styles" {
   interface Palette {
@@ -30,8 +30,9 @@ declare module "@mui/material/styles" {
   }
 }
 
-export function createAppTheme(mode: Mode): Theme {
-  const t = TOKENS[mode];
+export function createAppTheme(id: ThemeId): Theme {
+  const t = TOKENS[id];
+  const mode = schemeOf(id);
   return createTheme({
     cssVariables: false,
     palette: {
