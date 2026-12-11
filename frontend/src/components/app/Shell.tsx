@@ -43,7 +43,7 @@ import { useAuth } from "@/lib/auth";
 import type { Availability, InboxItem, Permission } from "@/lib/types";
 import { initials } from "@/lib/format";
 import { DRAWER_WIDTH } from "@/theme/tokens";
-import { useColorMode } from "@/theme/AppThemeProvider";
+import { ThemePicker } from "./ThemePicker";
 import { ActorLegend, Logo, useToast } from "./ui";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
 
@@ -222,7 +222,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const wide = useMediaQuery(theme.breakpoints.up("md"));
   const [open, setOpen] = useState(false);
   const { me, can, signOut, refresh } = useAuth();
-  const { mode, toggle } = useColorMode();
   const toast = useToast();
   const qc = useQueryClient();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
@@ -303,11 +302,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 ))}
               </ToggleButtonGroup>
             )}
-            <Tooltip title={mode === "dark" ? "Switch to light" : "Switch to dark"}>
-              <IconButton onClick={toggle} aria-label="Toggle colour theme">
-                {mode === "dark" ? <LightModeOutlinedIcon /> : <DarkModeOutlinedIcon />}
-              </IconButton>
-            </Tooltip>
+            <ThemePicker />
             <IconButton
               onClick={(e) => setMenu(e.currentTarget)}
               aria-label="Account menu"

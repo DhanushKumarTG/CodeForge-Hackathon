@@ -10,7 +10,7 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
-@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+@custom-variant light (&:where([data-scheme="light"], [data-scheme="light"] *, [data-theme="light"], [data-theme="light"] *));
 
 /*
  * Design system definition.

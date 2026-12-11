@@ -2,7 +2,39 @@
  * The single source of design values for every MUI screen. Nothing else in the app should hold a
  * colour, radius or font. Values mirror the landing page tokens in styles.css, so the two never drift.
  */
+/** Light or dark: decides the MUI palette mode, `color-scheme`, scrollbars and form controls. */
 export type Mode = "dark" | "light";
+export type ThemeId = "dark" | "light" | "midnight" | "forest" | "ocean" | "sunset" | "contrast";
+
+export interface ThemeMeta {
+  id: ThemeId;
+  label: string;
+  description: string;
+  scheme: Mode;
+}
+
+/**
+ * Every theme the app offers, in the order the picker shows them. To add one: add it here, give it
+ * tokens below, and nothing else needs touching: the MUI theme, the landing-page CSS variables, the
+ * saved-theme script and the picker are all built from these two tables.
+ */
+export const THEMES: readonly ThemeMeta[] = [
+  { id: "dark", label: "Dark", description: "The MetaMate default", scheme: "dark" },
+  { id: "light", label: "Light", description: "Clean and bright", scheme: "light" },
+  { id: "midnight", label: "Midnight", description: "Deep blue, easy at night", scheme: "dark" },
+  { id: "forest", label: "Forest", description: "Calm green on charcoal", scheme: "dark" },
+  { id: "ocean", label: "Ocean", description: "Cool, airy and light", scheme: "light" },
+  { id: "sunset", label: "Sunset", description: "Warm paper with coral", scheme: "light" },
+  {
+    id: "contrast",
+    label: "High contrast",
+    description: "Maximum legibility (WCAG AAA)",
+    scheme: "dark",
+  },
+];
+export const DEFAULT_THEME: ThemeId = "dark";
+export const isThemeId = (v: unknown): v is ThemeId => THEMES.some((t) => t.id === v);
+export const schemeOf = (id: ThemeId): Mode => THEMES.find((t) => t.id === id)?.scheme ?? "dark";
 
 export interface Tokens {
   background: string;
@@ -29,7 +61,7 @@ export interface Tokens {
   error: string;
 }
 
-export const TOKENS: Record<Mode, Tokens> = {
+export const TOKENS: Record<ThemeId, Tokens> = {
   dark: {
     background: "#101010",
     surface: "#1a1a1a",
@@ -73,6 +105,116 @@ export const TOKENS: Record<Mode, Tokens> = {
     success: "#1f8a4c",
     warning: "#b86e00",
     error: "#c9382a",
+  },
+  midnight: {
+    background: "#0b1020",
+    surface: "#121a30",
+    elevated: "#1a2442",
+    foreground: "#e8ecfb",
+    muted: "#94a0c4",
+    border: "#26335a",
+    primary: "#5ea1ff",
+    primaryText: "#8bbcff",
+    onPrimary: "#07142b",
+    ai: "#b08cff",
+    aiText: "#c9b0ff",
+    human: "#4fd1c5",
+    humanText: "#4fd1c5",
+    violet: "#b08cff",
+    orange: "#ff9a5c",
+    pink: "#ff8fc7",
+    blue: "#5ea1ff",
+    success: "#4fd18b",
+    warning: "#f5b041",
+    error: "#ff8a80",
+  },
+  forest: {
+    background: "#0c1410",
+    surface: "#121d17",
+    elevated: "#192a21",
+    foreground: "#eaf3ec",
+    muted: "#96ab9d",
+    border: "#253a2d",
+    primary: "#3ddc97",
+    primaryText: "#3ddc97",
+    onPrimary: "#07160f",
+    ai: "#a78bfa",
+    aiText: "#c4b5fd",
+    human: "#f4c95d",
+    humanText: "#f4c95d",
+    violet: "#a78bfa",
+    orange: "#f59e5b",
+    pink: "#f0a0c8",
+    blue: "#6aa8ff",
+    success: "#3ddc97",
+    warning: "#f4c95d",
+    error: "#f28b7d",
+  },
+  ocean: {
+    background: "#f4f8fb",
+    surface: "#eaf1f7",
+    elevated: "#ffffff",
+    foreground: "#0f2233",
+    muted: "#566b7d",
+    border: "#d3e0ea",
+    primary: "#0b7fab",
+    primaryText: "#07688c",
+    onPrimary: "#ffffff",
+    ai: "#6a4bd8",
+    aiText: "#5236b8",
+    human: "#0b7fab",
+    humanText: "#07688c",
+    violet: "#6a4bd8",
+    orange: "#d9561f",
+    pink: "#d9669f",
+    blue: "#1f5fe0",
+    success: "#1f8a4c",
+    warning: "#a86400",
+    error: "#c9382a",
+  },
+  sunset: {
+    background: "#fff8f3",
+    surface: "#fcefe6",
+    elevated: "#ffffff",
+    foreground: "#2a1a14",
+    muted: "#7a6258",
+    border: "#efd9cb",
+    primary: "#d9480f",
+    primaryText: "#b83a08",
+    onPrimary: "#ffffff",
+    ai: "#8a4fd8",
+    aiText: "#6f35c0",
+    human: "#b45309",
+    humanText: "#92400e",
+    violet: "#8a4fd8",
+    orange: "#d9480f",
+    pink: "#d6458a",
+    blue: "#2f5fe0",
+    success: "#1f8a4c",
+    warning: "#a86400",
+    error: "#c0302a",
+  },
+  contrast: {
+    background: "#000000",
+    surface: "#0a0a0a",
+    elevated: "#141414",
+    foreground: "#ffffff",
+    muted: "#d0d0d0",
+    border: "#8c8c8c",
+    primary: "#ffe600",
+    primaryText: "#ffe600",
+    onPrimary: "#000000",
+    ai: "#c9a8ff",
+    aiText: "#dccaff",
+    human: "#5ef0ff",
+    humanText: "#5ef0ff",
+    violet: "#c9a8ff",
+    orange: "#ffa24d",
+    pink: "#ff9ad0",
+    blue: "#7cb0ff",
+    success: "#4dff9a",
+    warning: "#ffd24d",
+    error: "#ff7a70",
   },
 };
 

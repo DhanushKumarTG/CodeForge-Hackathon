@@ -301,26 +301,31 @@ const PULSE = {
   },
 };
 
-/** Three small bars that dance while MetaMate is working out its answer. */
-function Voice() {
+/**
+ * A small sound wave: five bars of different heights rising and falling out of step. It marks whoever
+ * is speaking, a person or MetaMate. With reduced motion it stays as still, uneven bars.
+ */
+function Voice({ size = 12 }: { size?: number }) {
+  const heights = [0.45, 0.8, 1, 0.65, 0.4];
   return (
     <Stack
       direction="row"
-      spacing="2px"
+      spacing={`${Math.max(1, size / 8)}px`}
       alignItems="center"
-      sx={{ height: 12, ...PULSE }}
-      aria-hidden
+      sx={{ height: size, ...PULSE }}
+      role="img"
+      aria-label="Speaking"
     >
-      {[0, 1, 2].map((i) => (
+      {heights.map((h, i) => (
         <Box
           key={i}
           sx={{
-            width: 2.5,
-            height: 12,
+            width: Math.max(2, size / 5),
+            height: size * h,
             borderRadius: 1,
             bgcolor: "currentColor",
             transformOrigin: "center",
-            animation: `mmBar 0.9s ease-in-out ${i * 0.15}s infinite`,
+            animation: `mmBar ${0.7 + (i % 3) * 0.15}s ease-in-out ${i * 0.11}s infinite`,
           }}
         />
       ))}
@@ -331,14 +336,15 @@ function Voice() {
 function ParticipantGrid({
   people,
   videos,
-  aiBusy,
+  speakingIds,
   fill,
   pinnedId,
   onPin,
 }: {
   people: MeetingPerson[];
   videos: VideoTile[];
-  aiBusy: boolean;
+  /** Ids of everyone who is speaking right now (MetaMate included). */
+  speakingIds: ReadonlySet<string>;
   /** Stretch the tiles to use all the height they are given, instead of keeping a fixed shape. */
   fill: boolean;
   /** The person kept large at the top of the list, if anyone. */
@@ -388,7 +394,7 @@ function ParticipantGrid({
       )}
       {ordered.map((person) => {
         const video = videos.find((item) => item.participantId === person.id);
-        const speaking = !!person.ai && aiBusy;
+        const speaking = speakingIds.has(person.id);
         const initials = person.name
           .trim()
           .split(/\s+/)
@@ -409,7 +415,10 @@ function ParticipantGrid({
               bgcolor: "elevated",
               border: 1,
               borderColor: person.ai ? (t) => alpha(t.palette.ai, 0.55) : "divider",
-              boxShadow: speaking ? (t) => `0 0 0 3px ${alpha(t.palette.ai, 0.35)}` : "none",
+              boxShadow: speaking
+                ? (t) =>
+                    `0 0 0 3px ${alpha(person.ai ? t.palette.ai : t.palette.primary.main, 0.5)}`
+                : "none",
               transition: "box-shadow .2s, border-color .2s",
               backgroundImage: person.ai
                 ? (t) => `linear-gradient(160deg, ${alpha(t.palette.ai, 0.2)}, transparent 70%)`
@@ -429,7 +438,7 @@ function ParticipantGrid({
                         inset: 0,
                         borderRadius: "50%",
                         border: 2,
-                        borderColor: "ai",
+                        borderColor: person.ai ? "ai" : "primary.main",
                         animation: "mmPulse 1.2s ease-out infinite",
                       }}
                     />
@@ -510,7 +519,11 @@ function ParticipantGrid({
                 backdropFilter: "blur(6px)",
               }}
             >
-              {speaking && <Voice />}
+              {speaking && (
+                <Box sx={{ color: person.ai ? "ai" : "primary.main", display: "flex" }}>
+                  <Voice />
+                </Box>
+              )}
               <Typography
                 variant="caption"
                 noWrap
@@ -569,7 +582,9 @@ function PersonStage({
         borderRadius: 3,
         bgcolor: "elevated",
         borderColor: person.ai ? (t) => alpha(t.palette.ai, 0.45) : "divider",
-        boxShadow: speaking ? (t) => `0 0 0 3px ${alpha(t.palette.ai, 0.35)}` : "none",
+        boxShadow: speaking
+          ? (t) => `0 0 0 3px ${alpha(person.ai ? t.palette.ai : t.palette.primary.main, 0.5)}`
+          : "none",
         backgroundImage: person.ai
           ? (t) => `linear-gradient(160deg, ${alpha(t.palette.ai, 0.22)}, transparent 70%)`
           : "none",
@@ -662,6 +677,23 @@ function PersonStage({
         {person.isLocal ? " (you)" : ""}
         {person.ai ? " · AI" : ""}
       </Typography>
+      {speaking && (
+        <Box
+          sx={{
+            position: "absolute",
+            right: 12,
+            bottom: 10,
+            px: 1.25,
+            py: 0.75,
+            borderRadius: 99,
+            display: "flex",
+            color: person.ai ? "ai" : "primary.main",
+            bgcolor: alpha("#000", 0.6),
+          }}
+        >
+          <Voice size={16} />
+        </Box>
+      )}
     </Card>
   );
 }
@@ -813,6 +845,10 @@ function ConnectedMeeting({
   );
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [pinnedId, setPinnedId] = useState<string | null>(null);
+  const [liveSpeakers, setLiveSpeakers] = useState<string[]>([]);
+  // MetaMate answers in text, so it counts as speaking while it works out a reply and for a few seconds
+  // after a new one lands, long enough to read it.
+  const [aiRecent, setAiRecent] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setElapsed((v) => v + 1), 1000);
@@ -820,6 +856,18 @@ function ConnectedMeeting({
   }, []);
   const embedUrl = safeHttpUrl(demoUrl);
   const agent = useMeetingAgent(meetingToken, visitorName, callFromForm);
+  const lastAi = [...(agent.state?.events ?? [])].reverse().find((e) => e.type === "agent_said");
+  const lastAiId = lastAi?.id;
+  const lastAiLength = lastAi?.body.length ?? 0;
+  useEffect(() => {
+    if (lastAiId === undefined) return;
+    setAiRecent(true);
+    const timer = setTimeout(
+      () => setAiRecent(false),
+      Math.min(9000, Math.max(2500, 1500 + lastAiLength * 35)),
+    );
+    return () => clearTimeout(timer);
+  }, [lastAiId, lastAiLength]);
   useAgentVoice(
     agent.callToken ?? "",
     agent.state?.agent,
@@ -882,6 +930,9 @@ function ConnectedMeeting({
       setAudios((items) => items.filter((item) => item.track !== track));
       syncPeople();
     });
+    activeRoom.on(RoomEvent.ActiveSpeakersChanged, (speakers) =>
+      setLiveSpeakers(speakers.map((p) => p.sid || p.identity)),
+    );
     activeRoom.on(RoomEvent.ParticipantConnected, syncPeople);
     activeRoom.on(RoomEvent.ParticipantDisconnected, (participant) => {
       setVideos((items) => items.filter((item) => item.participantId !== participant.sid));
@@ -982,10 +1033,11 @@ function ConnectedMeeting({
   }
 
   // A pinned person takes the main screen; the shared screen and everyone else move to the strip.
+  const speakingIds = new Set<string>(liveSpeakers);
+  if (agent.busy || aiRecent) speakingIds.add("metamate-ai");
+  const speakers = people.filter((person) => speakingIds.has(person.id));
   const mainPerson = people.find((person) => person.id === pinnedId);
-  const lastAiLine = [...(agent.state?.events ?? [])]
-    .reverse()
-    .find((e) => e.type === "agent_said")?.body;
+  const lastAiLine = lastAi?.body;
   const railOpen = peopleOpen || transcriptOpen;
   const sideOpen = railOpen || !!mainPerson;
   const host = frameUrl ? frameUrl.replace(/^https?:\/\//, "") : "";
@@ -1025,7 +1077,7 @@ function ConnectedMeeting({
           <ParticipantGrid
             people={people}
             videos={videos}
-            aiBusy={agent.busy}
+            speakingIds={speakingIds}
             fill={!transcriptOpen}
             pinnedId={pinnedId}
             onPin={setPinnedId}
@@ -1124,7 +1176,7 @@ function ConnectedMeeting({
           <PersonStage
             person={mainPerson}
             video={videos.find((item) => item.participantId === mainPerson.id)}
-            speaking={!!mainPerson.ai && agent.busy}
+            speaking={speakingIds.has(mainPerson.id)}
             caption={mainPerson.ai ? lastAiLine : undefined}
             onUnpin={() => setPinnedId(null)}
           />
@@ -1200,12 +1252,40 @@ function ConnectedMeeting({
               sx={{
                 flex: 1,
                 minHeight: 0,
+                position: "relative",
                 bgcolor: "background.default",
                 backgroundImage: (t) =>
                   `radial-gradient(${alpha(t.palette.text.primary, 0.07)} 1px, transparent 1px)`,
                 backgroundSize: "18px 18px",
               }}
             >
+              {speakers.length > 0 && (
+                // Who is talking right now, visible even when the people panel is closed.
+                <Stack
+                  direction="row"
+                  alignItems="center"
+                  spacing={1}
+                  aria-live="polite"
+                  sx={{
+                    position: "absolute",
+                    left: 12,
+                    bottom: 12,
+                    zIndex: 1,
+                    px: 1.5,
+                    py: 0.75,
+                    borderRadius: 99,
+                    color: speakers.some((p) => !p.ai) ? "primary.main" : "ai",
+                    bgcolor: alpha("#000", 0.68),
+                    backdropFilter: "blur(6px)",
+                  }}
+                >
+                  <Voice size={16} />
+                  <Typography variant="caption" sx={{ color: "#fff", fontWeight: 600 }}>
+                    {speakers.map((p) => (p.isLocal ? "You" : p.name)).join(", ")}{" "}
+                    {speakers.length > 1 ? "are" : "is"} speaking
+                  </Typography>
+                </Stack>
+              )}
               {remote && agent.callToken ? (
                 <RemoteImage
                   token={agent.callToken}

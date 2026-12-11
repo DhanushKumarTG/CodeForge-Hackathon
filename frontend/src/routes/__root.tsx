@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { BRAND, SLOGAN } from "../lib/site";
-import { THEME_SCRIPT } from "../lib/theme";
+import { THEME_CSS, THEME_SCRIPT } from "../lib/theme";
 
 function NotFoundComponent() {
   return (
@@ -112,6 +112,7 @@ function RootShell({ children }: { children: ReactNode }) {
     // The inline script sets the saved theme before first paint, so React sees an attribute it didn't render.
     <html lang="en" suppressHydrationWarning>
       <head>
+        <style dangerouslySetInnerHTML={{ __html: THEME_CSS }} />
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <HeadContent />
       </head>
