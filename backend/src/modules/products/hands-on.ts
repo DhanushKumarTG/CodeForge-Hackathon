@@ -30,12 +30,13 @@ const COMMON = [
   '{"action":"click|type|select|goto|done","id":<element number>,"text":"<for type/select>","url":"<for goto>","why":"<short reason>"}',
   'Use placeholders for personal details, they are filled in for you: {NAME} {USERNAME} {EMAIL} {PASSWORD} {COMPANY}. Never invent a password.',
   'Rules: one field per step. Fill every required field before pressing submit. If a step failed, read the message and change approach. Do not sign out, delete anything, or change the account password. Stay inside this product.',
+  'Never use SSO or social sign-in (Microsoft, Google, Okta, Azure, "Sign in with SSO", and the like). Only use visible email/username and password fields, then the ordinary Sign in button next to them.',
   'Say {"action":"done","why":"..."} as soon as the goal below is met or clearly impossible.',
 ];
 
 const GOALS = {
   account: [
-    'GOAL: create a brand new account using the sign-up form (find it from the home page or a "Sign up"/"Create account"/"Get started" link), then sign in with that same account if the product asks for it.',
+    'GOAL: sign in with the saved demo email and password when those fields are on screen; otherwise create a brand new account using the sign-up form (find it from the home page or a "Sign up"/"Create account"/"Get started" link), then sign in with that same account if the product asks for it.',
     'Fill the form with the placeholders. If it asks for a plan, workspace or company name, choose the first sensible option or use {COMPANY}. If sign-up is not possible, say done.',
     'You are finished when you can see the signed-in product (a dashboard or menu, not a login or sign-up form).',
   ],
