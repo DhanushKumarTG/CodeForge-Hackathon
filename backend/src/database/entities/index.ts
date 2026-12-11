@@ -239,8 +239,20 @@ export class OAuthConnection {
   @Column({ default: '' }) scope: string;
   @Column({ type: 'jsonb', default: {} }) profileJson: Record<string, unknown>;
   @Column({ type: 'text', nullable: true }) lastError: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) calendarSyncedAt: Date | null;
   @Column({ type: 'timestamptz' }) createdAt: Date;
   @Column({ type: 'timestamptz' }) updatedAt: Date;
+}
+
+@Entity('calendar_busy_blocks')
+export class CalendarBusyBlock {
+  @PrimaryGeneratedColumn('increment', { type: 'bigint' }) id: string;
+  @Index() @Column() userId: string;
+  @Index() @Column() entityId: string;
+  @Column() provider: 'google' | 'microsoft';
+  @Column({ type: 'timestamptz' }) startsAt: Date;
+  @Column({ type: 'timestamptz' }) endsAt: Date;
+  @Column({ type: 'timestamptz' }) fetchedAt: Date;
 }
 
 @Entity('handoffs')
@@ -297,6 +309,7 @@ export const ALL_ENTITIES = [
   CallEvent,
   CallFeedback,
   OAuthConnection,
+  CalendarBusyBlock,
   Handoff,
   Ticket,
   AuditLog,

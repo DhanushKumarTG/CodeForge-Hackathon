@@ -584,7 +584,11 @@ export class CallEngine {
     const rows: Row[] = await this.ds.query(
       `select u.id, u.full_name, u.status, u.availability, u.timezone,
               to_char(u.work_start,'HH24:MI') as work_start, to_char(u.work_end,'HH24:MI') as work_end,
-              u.languages, ur.role_id, ur.priority, r.can_join_calls
+              u.languages, ur.role_id, ur.priority, r.can_join_calls,
+              exists (
+                select 1 from calendar_busy_blocks cb
+                where cb.user_id = u.id and cb.starts_at <= now() and cb.ends_at > now()
+              ) as calendar_busy
        from users u
        join user_roles ur on ur.user_id = u.id
        join roles r on r.id = ur.role_id
@@ -597,7 +601,7 @@ export class CallEngine {
       roleId: r.role_id,
       priority: r.priority,
       status: r.status,
-      availability: r.availability,
+      availability: r.availability === 'free' && r.calendar_busy ? 'busy' : r.availability,
       timezone: r.timezone,
       workStart: r.work_start,
       workEnd: r.work_end,

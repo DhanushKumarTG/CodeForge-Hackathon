@@ -163,6 +163,12 @@ export class OAuthService {
       'delete from oauth_connections where user_id = $1 and entity_id = $2 and provider = $3 and purpose = $4',
       [user.id, user.entityId, providerId, purpose],
     );
+    if (purpose === 'calendar') {
+      await this.ds.query(
+        'delete from calendar_busy_blocks where user_id = $1 and entity_id = $2 and provider = $3',
+        [user.id, user.entityId, providerId],
+      );
+    }
     await this.audit.record({
       entityId: user.entityId,
       actorId: user.id,

@@ -1,10 +1,11 @@
-import { BadRequestException, Controller, Get, Param, Query, Res } from '@nestjs/common';
+import { BadRequestException, Controller, Get, HttpCode, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { AppConfig } from '../../config/app-config.service';
 import { AuthUser, CurrentUser, OptionalAuth, OptionalCurrentUser, Public } from '../../common/decorators';
 import { Strict } from '../../common/throttle';
 import { OAuthProviderId, OAuthPurpose } from './oauth-provider';
 import { OAuthService } from './oauth.service';
+import { FreeBusyService } from './free-busy.service';
 
 const providerIds: OAuthProviderId[] = ['google', 'microsoft'];
 const purposes: OAuthPurpose[] = ['identity', 'calendar'];
@@ -23,6 +24,7 @@ function purpose(value: string | undefined, fallback: OAuthPurpose): OAuthPurpos
 export class OAuthController {
   constructor(
     private readonly oauth: OAuthService,
+    private readonly freeBusy: FreeBusyService,
     private readonly cfg: AppConfig,
   ) {}
 
@@ -72,6 +74,29 @@ export class OAuthController {
   @Get('connections')
   connections(@CurrentUser() me: AuthUser) {
     return this.oauth.connections(me);
+  }
+
+  /**
+   * The signed-in user's Google Calendar availability: busy intervals and free 30-minute
+   * slots inside working hours. `from`/`to` are optional ISO timestamps (default: now → +7 days).
+   */
+  @Get('calendar/availability')
+  availability(
+    @CurrentUser() me: AuthUser,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.freeBusy.availability(me, from, to);
+  }
+
+  /** Force a fresh free/busy fetch from Google for the signed-in user. */
+  @Post('calendar/sync')
+  @HttpCode(200)
+  @Strict()
+  async sync(@CurrentUser() me: AuthUser) {
+    const now = new Date();
+    const ok = await this.freeBusy.sync(me, now, new Date(now.getTime() + 7 * 86400000));
+    return { synced: ok };
   }
 
   @Get(':provider/disconnect')
