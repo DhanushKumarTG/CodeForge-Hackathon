@@ -246,6 +246,13 @@ interface MeetingPerson {
   ai?: boolean;
 }
 
+/**
+ * A LiveKit Cloud voice agent can auto-join a room under an "agent-…" identity. MetaMate is the only
+ * presenter, so such a participant is not listed and its audio is never played.
+ */
+const isForeignAgent = (p: { identity: string; isAgent?: boolean }) =>
+  p.isAgent === true || p.identity.startsWith("agent-");
+
 function safeHttpUrl(value: string | undefined) {
   if (!value) return null;
   try {
@@ -891,7 +898,10 @@ function ConnectedMeeting({
     const syncPeople = () => {
       const local = activeRoom.localParticipant;
       setPeople(
-        [local, ...activeRoom.remoteParticipants.values()].map((participant) => ({
+        [
+          local,
+          ...[...activeRoom.remoteParticipants.values()].filter((p) => !isForeignAgent(p)),
+        ].map((participant) => ({
           id: participant.sid || participant.identity,
           name: participant.name || participant.identity,
           isLocal: participant === local,
@@ -900,6 +910,7 @@ function ConnectedMeeting({
     };
 
     activeRoom.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+      if (isForeignAgent(participant)) return;
       if (track.kind === Track.Kind.Video && publication.source === Track.Source.Camera) {
         const id = track.sid ?? `${participant.sid}-${track.kind}`;
         setVideos((items) => [

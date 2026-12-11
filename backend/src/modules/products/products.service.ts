@@ -206,6 +206,9 @@ export class ProductsService {
               stage = 1;
               await this.setStage(id, 1, 'running');
             },
+            note: async (text) => {
+              await this.setStage(id, 1, 'running', text, undefined, seen);
+            },
             page: async (n, url) => {
               seen = [...seen, { title: new URL(url).pathname, url }];
               await this.setStage(id, 1, 'running', `${n} page${n === 1 ? '' : 's'} · ${url}`, undefined, seen);
@@ -218,7 +221,8 @@ export class ProductsService {
         await this.setStage(id, 1, 'done', `${pages} page${pages === 1 ? '' : 's'} read`, undefined, seen);
 
         stage = 2;
-        await this.setStage(id, 2, 'running', 'Asking the model what each page is for');
+        const tried = result.pages.reduce((n, x) => n + x.interactions.length, 0);
+        await this.setStage(id, 2, 'running', `Reading ${pages} page${pages === 1 ? '' : 's'} and ${tried} things tried on them. This can take a minute or two`);
         const analysis = await analyseProduct(handle?.client ?? null, handle?.name ?? '', p.name, result.pages, result.practice);
         map = analysis.map;
         analysisNote = analysis.by === 'model' ? `by ${analysis.model}` : `from page titles${analysis.note ? `. ${analysis.note}` : ''}`;
@@ -250,7 +254,7 @@ export class ProductsService {
       stage = 3;
       await this.setStage(id, 3, 'running');
       await sleep(isSample ? step : 0);
-      await this.setStage(id, 3, 'done', `${map.workflows?.length ?? 0} workflows found`);
+      await this.setStage(id, 3, 'done', `${map.workflows?.length ?? 0} workflows and ${map.tours?.length ?? 0} demo tours written`);
 
       stage = 4;
       await this.setStage(id, 4, 'running');
@@ -290,11 +294,14 @@ export class ProductsService {
     }
   }
 
-  private routesFromMap(map: { features?: { name: string; screen?: string }[] }) {
-    const f = map.features ?? [];
+  /** Demo routes: the tours the model planned when there are any, otherwise simple tours through the features. */
+  private routesFromMap(map: { features?: { name: string; screen?: string }[]; tours?: { name: string; persona: string; steps: string[]; note?: string }[] }) {
+    const planned = (map.tours ?? []).map((t) => ({ name: t.name, persona: t.persona || 'General', steps: t.steps, note: t.note ?? null }));
+    if (planned.length) return planned;
+    const f = (map.features ?? []).filter((x) => x.screen);
     const routes: { name: string; persona: string; steps: string[]; note?: string | null }[] = [];
-    for (let i = 0; i < f.length && routes.length < 5; i += 2) {
-      routes.push({ name: `Tour: ${f[i]!.name}`, persona: 'General', steps: f.slice(i, i + 3).map((x) => x.screen ?? x.name) });
+    for (let i = 0; i < f.length && routes.length < 5; i += 3) {
+      routes.push({ name: `Tour: ${f[i]!.name}`, persona: 'General', steps: f.slice(i, i + 3).map((x) => x.screen!) });
     }
     return routes;
   }

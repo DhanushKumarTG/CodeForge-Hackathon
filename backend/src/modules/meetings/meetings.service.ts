@@ -31,6 +31,25 @@ export class MeetingsService {
     private readonly cfg: AppConfig,
   ) {}
 
+  /**
+   * A LiveKit Cloud project can have a voice agent deployed that joins every new room by itself (its identity
+   * starts with "agent-"). It knows nothing about the product and speaks in its own voice, so it would talk over
+   * MetaMate. MetaMate is the only presenter, so any such agent is removed from the room. Best effort: the
+   * browser also ignores agent participants, so a miss here only costs an idle connection.
+   */
+  private async removeForeignAgents(rooms: RoomServiceClient, roomName: string): Promise<void> {
+    const AGENT_KIND = 4; // ParticipantInfo.Kind.AGENT
+    try {
+      for (const p of await rooms.listParticipants(roomName)) {
+        if (p.kind === AGENT_KIND || p.identity.startsWith('agent-')) {
+          await rooms.removeParticipant(roomName, p.identity);
+        }
+      }
+    } catch {
+      /* the room may already be gone, or LiveKit is briefly unreachable */
+    }
+  }
+
   private roomService(): RoomServiceClient {
     const url = this.cfg.get('LIVEKIT_URL');
     const apiKey = this.cfg.get('LIVEKIT_API_KEY');
@@ -160,6 +179,11 @@ export class MeetingsService {
       );
     }
 
+    // An auto-dispatched agent connects a moment after the room exists, so check a few times.
+    for (const delay of [1500, 4000, 9000]) {
+      setTimeout(() => void this.removeForeignAgents(rooms, created.name), delay).unref();
+    }
+
     try {
       const rows: Row[] = await this.ds.query(
         `insert into meeting_sessions
@@ -254,6 +278,8 @@ export class MeetingsService {
       ),
     );
     if (!active[0]) throw new GoneException('This meeting has ended');
+
+    await this.removeForeignAgents(rooms, active[0].room_name as string);
 
     const access = new AccessToken(
       this.cfg.get('LIVEKIT_API_KEY'),

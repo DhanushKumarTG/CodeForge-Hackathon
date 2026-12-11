@@ -17,6 +17,10 @@ export interface PageDigest {
   /** True when the page loaded, showed content and did not bounce back to the sign-in screen. */
   ok: boolean;
   afterLogin: boolean;
+  /** What happened when its buttons, tabs and rows were tried: "Click "Add" opens a dialog (fields: Name)". */
+  interactions: string[];
+  /** Found only in the throwaway account used for practice, so it cannot be shown with the demo login. */
+  practiceOnly?: boolean;
 }
 
 export interface PageElement {
@@ -65,6 +69,8 @@ export interface HandsOn {
 export interface LearnCallbacks {
   login(ok: boolean, detail: string): Promise<void>;
   page(n: number, url: string): Promise<void>;
+  /** A plain-words line about what the learner is doing right now. */
+  note(text: string): Promise<void>;
 }
 
 export interface LearnResult {
@@ -139,21 +145,21 @@ export class BrowserLearner {
 
     const browser: Browser = await puppeteer.launch({ executablePath: this.executable()!, headless: true, args: ['--no-first-run', '--disable-gpu'] });
     try {
-      const page = await browser.newPage();
-      // Some build tools wrap named functions in a helper that does not exist inside the page.
-      await page.evaluateOnNewDocument('window.__name = (f) => f;');
-      await page.setViewport({ width: 1366, height: 900 });
-      await page.setUserAgent('MetaMateLearner/1.0 (read-only)');
-      let readOnly = false;
-      // Every tab gets the same guard: stay on the allowed domains, and never write once signed in.
-      const guard = async (pg: Page) => {
+      // Whether requests that could change data are blocked. Signing in needs a POST, so it starts open.
+      const main = { readOnly: false };
+      // Every tab gets the same guard: stay on the allowed domains, and never write while exploring.
+      const prepare = async (pg: Page, mode: { readOnly: boolean }) => {
+        // Some build tools wrap named functions in a helper that does not exist inside the page.
+        await pg.evaluateOnNewDocument('window.__name = (f) => f;');
+        await pg.setViewport({ width: 1366, height: 900 });
+        await pg.setUserAgent('MetaMateLearner/1.0');
         await pg.setRequestInterception(true);
         pg.on('request', (req) => {
           try {
             const host = new URL(req.url()).hostname;
             const isPage = req.resourceType() === 'document' || req.resourceType() === 'xhr' || req.resourceType() === 'fetch';
             if (isPage && !allowed.has(host) && !req.url().startsWith('data:')) return void req.abort();
-            if (readOnly && !['GET', 'HEAD', 'OPTIONS'].includes(req.method())) {
+            if (mode.readOnly && !['GET', 'HEAD', 'OPTIONS'].includes(req.method())) {
               this.log.warn(`Blocked ${req.method()} ${req.url()} (read-only)`);
               return void req.abort();
             }
@@ -162,52 +168,63 @@ export class BrowserLearner {
           }
           void req.continue();
         });
+        // A control that opens a new window must not leave it behind.
+        pg.on('popup', (pop) => void pop?.close().catch(() => undefined));
       };
-      await guard(page);
+      const page = await browser.newPage();
+      await prepare(page, main);
 
       await this.open(page, start.toString(), navTimeout);
       const pages: PageDigest[] = [];
       const seenPaths = new Set<string>();
       let afterLogin = false;
-
-      // ---- sign in
-      let loggedIn = false;
-      let loginDetail = 'No login form found, public pages only';
       const practice: string[] = [];
-      const capture = async (): Promise<void> => {
-        const key = pageKey(new URL(page.url()).pathname);
-        if (seenPaths.has(key) || !allowed.has(new URL(page.url()).hostname) || pages.length >= limit) return;
-        const d = await this.digest(page, afterLogin);
+      const demoLogin = !!(opt.username && opt.password);
+
+      /** Notes the screen the given tab is on, if it is new. Used while practising, where pages turn up as side effects. */
+      const capture = (pg: Page, practiceOnly: boolean) => async (): Promise<void> => {
+        const key = pageKey(new URL(pg.url()).pathname);
+        if (seenPaths.has(key) || !allowed.has(new URL(pg.url()).hostname) || pages.length >= limit) return;
+        const d = await this.digest(pg, true);
         if (!d.ok) return;
         seenPaths.add(key);
-        pages.push(d);
-        this.log.log(`Page ${pages.length} (found by doing): ${d.path} "${d.title}"`);
+        pages.push(practiceOnly ? { ...d, practiceOnly: true } : d);
+        this.log.log(`Page ${pages.length} (found by doing${practiceOnly ? ', practice account' : ''}): ${d.path} "${d.title}"`);
         await cb.page(pages.length, d.url);
       };
 
-      if (opt.handsOn) {
-        // Start from sign-up, as a new customer would, then sign in with that account.
+      // ---- sign in with the login you gave. That is the account whose data the agent should learn.
+      let loggedIn = false;
+      let loginDetail = 'No login form found, public pages only';
+      if (demoLogin) {
+        const r = await this.signIn(page, start, opt.username!, opt.password!, navTimeout);
+        loggedIn = r.ok;
+        loginDetail = r.detail;
+        afterLogin = r.ok;
+      } else if (opt.username) loginDetail = 'A username is saved but no password, so public pages only';
+
+      // With no usable login, fall back to making an account in the product itself and learn from that.
+      let practiceInMain = false;
+      if (!loggedIn && opt.handsOn) {
+        practiceInMain = true;
         const acct = opt.handsOn.account;
-        const r = await this.drive(page, 'account', opt.handsOn, Math.min(18, opt.handsOn.maxSteps), practice, [], navTimeout, allowed, capture);
+        if (demoLogin) await this.open(page, start.toString(), navTimeout).catch(() => undefined);
+        const r = await this.drive(page, 'account', opt.handsOn, Math.min(18, opt.handsOn.maxSteps), practice, [], navTimeout, allowed, capture(page, false));
         const inside = !(await page.$('input[type=password]')) && new URL(page.url()).pathname !== '/';
         if (inside) {
           loggedIn = true;
           afterLogin = true;
-          loginDetail = `Signed up a test account (${acct.email}) and signed in${r.steps ? ` in ${r.steps} steps` : ''}`;
+          loginDetail = `${demoLogin ? 'The saved demo login did not work, so ' : ''}signed up a test account (${acct.email}) and signed in${r.steps ? ` in ${r.steps} steps` : ''}`;
         }
       }
-      if (!loggedIn && opt.username && opt.password) {
-        if (opt.handsOn) await this.open(page, start.toString(), navTimeout).catch(() => undefined);
-        const r = await this.signIn(page, start, opt.username, opt.password, navTimeout);
-        loggedIn = r.ok;
-        loginDetail = opt.handsOn ? `Sign-up did not finish, so the saved demo login was used. ${r.detail}` : r.detail;
-        afterLogin = r.ok;
-      } else if (!loggedIn && opt.username) loginDetail = 'A username is saved but no password, so public pages only';
       this.log.log(`Login: ${loginDetail}`);
-      readOnly = !opt.handsOn;
+      main.readOnly = true;
       await cb.login(loggedIn, loginDetail);
 
-      // ---- explore
+      // ---- explore: follow every link, then try the buttons, tabs and rows on each screen
+      const probeOn = this.cfg.get('CRAWLER_PROBE') && loggedIn;
+      const perPage = this.cfg.get('CRAWLER_PROBE_PER_PAGE');
+      const triedControls = new Set<string>();
       const queue: string[] = [page.url()];
       if (page.url() !== start.toString()) queue.push(start.toString());
       while (queue.length && pages.length < limit) {
@@ -234,39 +251,76 @@ export class BrowserLearner {
         await cb.page(pages.length, d.url);
 
         const links: string[] = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => ({ h: (a as HTMLAnchorElement).href, t: (a.textContent ?? '').trim() })).map((x) => `${x.h}\u0001${x.t}`));
-        for (const raw of links) {
-          const [href, text = ''] = raw.split('\u0001');
+        const enqueue = (raw: string, text = '') => {
           try {
-            const l = new URL(href!);
+            const l = new URL(raw);
             l.hash = '';
             const lk = pageKey(l.pathname);
-            if (!allowed.has(l.hostname) || !/^https?:$/.test(l.protocol) || SKIP_LINK.test(`${l.pathname} ${text}`) || seenPaths.has(lk)) continue;
+            if (!allowed.has(l.hostname) || !/^https?:$/.test(l.protocol) || SKIP_LINK.test(`${l.pathname} ${text}`) || seenPaths.has(lk)) return;
+            // Signed in already, so the sign-in and sign-up screens teach nothing new.
+            if (loggedIn && AUTH_PAGE.test(l.pathname)) return;
             // Query strings add noise (the same screen with another filter), so one visit per path.
             queue.push(l.origin + l.pathname);
           } catch {
             /* ignore malformed links */
           }
+        };
+        for (const raw of links) {
+          const [href, text = ''] = raw.split('\u0001');
+          enqueue(href!, text);
+        }
+
+        if (probeOn && d.ok && !AUTH_PAGE.test(d.path)) {
+          const here = page.url();
+          d.interactions = await this.probe(page, triedControls, perPage, navTimeout, allowed, (found) => enqueue(found), (what) => cb.note(`${d.path}: ${what}`));
+          if (page.url() !== here) await this.open(page, here, navTimeout).catch(() => undefined);
         }
       }
-      // ---- hands-on: use each section the way a customer would and see what happens
+
+      // ---- practise: use the product the way a new customer would, in an account of its own
       if (opt.handsOn && loggedIn) {
-        const budget = Math.max(5, opt.handsOn.maxSteps - 18);
-        const known = pages.filter((x) => x.afterLogin).map((x) => x.path);
-        await this.drive(page, 'data', opt.handsOn, budget, practice, known, navTimeout, allowed, capture);
+        const known = pages.filter((x) => x.afterLogin && !x.practiceOnly).map((x) => x.path);
+        if (practiceInMain) {
+          // The only account we have is the one we made, so practise in it and allow writes again.
+          main.readOnly = false;
+          const budget = Math.max(5, opt.handsOn.maxSteps - 18);
+          await cb.note('Practising: creating test data and trying each section');
+          await this.drive(page, 'data', opt.handsOn, budget, practice, known, navTimeout, allowed, capture(page, false));
+          main.readOnly = true;
+        } else {
+          // A separate browser profile, so the demo login's session is untouched and the two accounts never mix.
+          const ctx = await browser.createBrowserContext();
+          try {
+            const hp = await ctx.newPage();
+            await prepare(hp, { readOnly: false });
+            await cb.note('Practising in a separate test account: sign up, sign in, create data');
+            await this.open(hp, start.toString(), navTimeout);
+            const cap = capture(hp, true);
+            const r = await this.drive(hp, 'account', opt.handsOn, Math.min(18, opt.handsOn.maxSteps), practice, [], navTimeout, allowed, cap);
+            const inside = !(await hp.$('input[type=password]')) && new URL(hp.url()).pathname !== '/';
+            if (inside) {
+              loginDetail += `. Also practised in a test account (${opt.handsOn.account.email})${r.steps ? `, signed up in ${r.steps} steps` : ''}`;
+              await this.drive(hp, 'data', opt.handsOn, Math.max(5, opt.handsOn.maxSteps - 18), practice, known, navTimeout, allowed, cap);
+            } else practice.push('(account) the test account could not be created, so no practice data was made');
+          } catch (e) {
+            this.log.warn(`Practice account failed: ${(e as Error).message}`);
+          } finally {
+            await ctx.close().catch(() => undefined);
+          }
+        }
       }
       if (pages.length === 0) throw new Error('The browser opened the address but found nothing to read');
 
       // ---- verify: open every page a second time and check it still loads with content
       // and does not bounce back to the sign-in screen. Headings can change (greetings, names), so titles are not compared.
       const verified: Record<string, boolean> = {};
-      const todo = [...pages];
+      // Pages seen only in the practice account cannot be opened with the demo login, so they are not checked.
+      const todo = pages.filter((x) => !x.practiceOnly);
       const tv = Date.now();
       await Promise.all(
         Array.from({ length: Math.min(VERIFY_TABS, todo.length) }, async () => {
           const tab = await browser.newPage();
-          await tab.setUserAgent('MetaMateLearner/1.0 (read-only)');
-          await tab.evaluateOnNewDocument('window.__name = (f) => f;');
-          await guard(tab);
+          await prepare(tab, main);
           try {
             for (let p = todo.shift(); p; p = todo.shift()) {
               try {
@@ -288,11 +342,125 @@ export class BrowserLearner {
           }
         }),
       );
-      this.log.log(`Verified ${Object.values(verified).filter(Boolean).length}/${pages.length} pages in ${Date.now() - tv}ms`);
+      this.log.log(`Verified ${Object.values(verified).filter(Boolean).length}/${Object.keys(verified).length} pages in ${Date.now() - tv}ms`);
       return { pages, loggedIn, loginDetail, verified, practice };
     } finally {
       await browser.close().catch(() => undefined);
     }
+  }
+
+  /**
+   * Tries the controls on the current screen the way a curious person would: opens menus, switches tabs,
+   * opens "add" dialogs and clicks table rows, and writes down what appears. Writes are blocked while this
+   * runs, so a click can open a form but never save one. Returns plain-English notes, one per control.
+   */
+  private async probe(page: Page, tried: Set<string>, max: number, navTimeout: number, allowed: Set<string>, found: (url: string) => void, note: (what: string) => Promise<void>): Promise<string[]> {
+    type Candidate = { label: string; kind: string };
+    const base = page.url();
+    const basePath = new URL(base).pathname;
+    const candidates: Candidate[] = await page.evaluate(() => {
+      const vis = (e: Element) => {
+        const r = (e as HTMLElement).getBoundingClientRect();
+        const st = getComputedStyle(e as HTMLElement);
+        return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none';
+      };
+      const out: { label: string; kind: string }[] = [];
+      const seen = new Set<string>();
+      for (const e of document.querySelectorAll('button,[role=button],[role=tab],[role=menuitem],[aria-haspopup],[aria-expanded],summary')) {
+        if (!vis(e) || e.closest('[role=dialog],[role=menu],[role=listbox]')) continue;
+        const b = e as HTMLButtonElement;
+        if (b.disabled || e.getAttribute('aria-disabled') === 'true') continue;
+        if (b.tagName === 'BUTTON' && b.type === 'submit' && e.closest('form')) continue;
+        const label = (e.getAttribute('aria-label') || e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (!label || seen.has(label)) continue;
+        seen.add(label);
+        out.push({ label, kind: e.getAttribute('role') || e.tagName.toLowerCase() });
+      }
+      const rows = [...document.querySelectorAll('tbody tr,[role=row]')].filter((r) => vis(r) && getComputedStyle(r).cursor === 'pointer').slice(0, 2);
+      rows.forEach((r, i) => out.push({ label: `row ${i + 1}: ${(r.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)}`, kind: 'row' }));
+      return out;
+    });
+    // Header controls (theme, account menu) are on every screen: try each once, not once per page.
+    const todo = candidates.filter((c) => !tried.has(c.label) && !NEVER_CLICK.test(c.label) && !AUTH_PAGE.test(c.label) && !/^(sign ?up|create (an )?account|log ?in|sign ?in)$/i.test(c.label)).slice(0, max);
+    const notes: string[] = [];
+    let n = 0;
+    for (const c of todo) {
+      n++;
+      if (c.kind !== 'row') tried.add(c.label);
+      await note(`trying "${c.label}" (${n} of ${todo.length})`);
+      try {
+        const tagged = await page.evaluate((label, kind) => {
+          document.querySelectorAll('[data-mmp]').forEach((e) => e.removeAttribute('data-mmp'));
+          const vis = (e: Element) => {
+            const r = (e as HTMLElement).getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          };
+          let el: Element | undefined;
+          if (kind === 'row') {
+            const idx = Number(/^row (\d+)/.exec(label)?.[1] ?? 1) - 1;
+            el = [...document.querySelectorAll('tbody tr,[role=row]')].filter((r) => vis(r) && getComputedStyle(r).cursor === 'pointer')[idx];
+          } else {
+            el = [...document.querySelectorAll('button,[role=button],[role=tab],[role=menuitem],[aria-haspopup],[aria-expanded],summary')].find(
+              (e) => vis(e) && (e.getAttribute('aria-label') || e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60) === label,
+            );
+          }
+          if (!el) return false;
+          el.setAttribute('data-mmp', '1');
+          return true;
+        }, c.label, c.kind);
+        if (!tagged) continue;
+        const handle = await page.$('[data-mmp="1"]');
+        if (!handle) continue;
+        await handle.click();
+        await this.settle(page, 1800);
+        const after = new URL(page.url());
+        if (after.pathname !== basePath) {
+          if (allowed.has(after.hostname) && !AUTH_PAGE.test(after.pathname)) {
+            found(after.origin + after.pathname);
+            notes.push(`${c.kind === 'row' ? 'Clicking' : 'Clicking'} "${c.label}" opens ${after.pathname}`);
+          }
+          await this.open(page, base, navTimeout);
+          continue;
+        }
+        const seen: { kind: string; title: string; fields: string[]; buttons: string[]; items: string[]; text: string } | null = await page.evaluate(() => {
+          const vis = (e: Element) => {
+            const r = (e as HTMLElement).getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          };
+          // A permanent sidebar is a drawer too, so only modal drawers and popovers count as something that opened.
+          const top = [...document.querySelectorAll('[role=dialog],[role=alertdialog],[role=menu],[role=listbox],.MuiDrawer-modal .MuiDrawer-paper,.MuiPopover-paper')].filter(vis).pop();
+          const t = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ').trim();
+          if (top) {
+            return {
+              kind: top.getAttribute('role') || 'panel',
+              title: (() => { const h = top.querySelector('h1,h2,h3,h4,h5,h6,[role=heading]'); return h ? t(h).slice(0, 80) : ''; })(),
+              fields: [...top.querySelectorAll('input,select,textarea')].map((i) => ((i as HTMLInputElement).placeholder || i.getAttribute('aria-label') || (i as HTMLInputElement).name || (i as HTMLInputElement).labels?.[0]?.textContent || '').trim()).filter(Boolean).slice(0, 12),
+              buttons: [...top.querySelectorAll('button')].map(t).filter((x) => x && x.length < 40).slice(0, 8),
+              items: [...top.querySelectorAll('[role=menuitem],[role=option],li')].map(t).filter((x) => x && x.length < 50).slice(0, 10),
+              text: t(top).slice(0, 220),
+            };
+          }
+          const panel = document.querySelector('[role=tabpanel]:not([hidden])');
+          return panel ? { kind: 'tab', title: '', fields: [], buttons: [], items: [], text: t(panel).slice(0, 260) } : null;
+        });
+        if (seen) {
+          const bits = [seen.title && `titled "${seen.title}"`, seen.fields.length && `fields: ${seen.fields.join(', ')}`, seen.buttons.length && `buttons: ${seen.buttons.join(', ')}`, seen.items.length && `options: ${seen.items.join(', ')}`].filter(Boolean).join('; ');
+          notes.push(
+            seen.kind === 'tab'
+              ? `Tab "${c.label}" shows: ${seen.text}`
+              : `Clicking "${c.label}" opens a ${seen.kind === 'menu' || seen.kind === 'listbox' ? 'menu' : seen.kind === 'dialog' || seen.kind === 'alertdialog' ? 'dialog' : 'panel'}${bits ? ` (${bits})` : ''}`,
+          );
+          await page.keyboard.press('Escape');
+          await new Promise((r) => setTimeout(r, 300));
+          const stuck = await page.evaluate(() => !!document.querySelector('[role=dialog],[role=menu],[role=listbox],.MuiDrawer-modal'));
+          if (stuck) await this.open(page, base, navTimeout);
+        }
+      } catch (e) {
+        this.log.warn(`Could not try "${c.label}": ${(e as Error).message}`);
+        await this.open(page, base, navTimeout).catch(() => undefined);
+      }
+    }
+    return notes;
   }
 
   /** Lists what a person could click or type into right now, numbered so the model can point at one. */
@@ -500,11 +668,11 @@ export class BrowserLearner {
       return {
         title: (document.querySelector('h1')?.textContent ?? document.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 120),
         docTitle: document.title,
-        headings: texts('h1,h2,h3', 10),
-        menu: texts('nav a, aside a, [role=navigation] a, [role=tab], [role=menuitem]', 14),
-        buttons: texts('button, [role=button]', 12),
-        fields: [...document.querySelectorAll('input,select,textarea')].filter(vis).map((i) => ((i as HTMLInputElement).placeholder || i.getAttribute('aria-label') || (i as HTMLInputElement).name || '').trim()).filter(Boolean).slice(0, 10),
-        text: ((document.querySelector('main') ?? document.body).innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 1200),
+        headings: texts('h1,h2,h3', 14),
+        menu: texts('nav a, aside a, [role=navigation] a, [role=tab], [role=menuitem]', 24),
+        buttons: texts('button, [role=button]', 20),
+        fields: [...document.querySelectorAll('input,select,textarea')].filter(vis).map((i) => ((i as HTMLInputElement).placeholder || i.getAttribute('aria-label') || (i as HTMLInputElement).name || '').trim()).filter(Boolean).slice(0, 16),
+        text: ((document.querySelector('main') ?? document.body).innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 2000),
         hasPassword: !!document.querySelector('input[type=password]'),
       };
     });
@@ -520,6 +688,7 @@ export class BrowserLearner {
       text: d.text,
       ok: d.text.length > 20 && !(afterLogin && d.hasPassword),
       afterLogin,
+      interactions: [],
     };
   }
 }

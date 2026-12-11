@@ -122,6 +122,8 @@ export interface ProductMap {
   pagesVisited?: number;
   features?: { name: string; purpose: string; screen?: string; navLabel?: string; keywords: string[] }[];
   workflows?: { id?: string; name: string; steps: string[]; status?: 'passed' | 'failed' | 'avoid' }[];
+  /** Demo tours the model planned: screens (paths the browser visited) in a sensible order. */
+  tours?: { name: string; persona: string; steps: string[]; note?: string }[];
   vocabulary?: { use: string; avoid: string }[];
   avoid?: string[];
 }

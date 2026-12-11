@@ -62,6 +62,10 @@ export const envSchema = z.object({
   CRAWLER_BROWSER: bool,
   /** Learn by doing: sign up a test account, sign in and create sample records. Only for products you own and can fill with test data. */
   CRAWLER_HANDS_ON: bool,
+  /** After reading each page, click its buttons, tabs and rows to see what opens (dialogs, menus, detail pages). Safe: writes are blocked while it does. */
+  CRAWLER_PROBE: bool,
+  /** Most controls tried on each page. */
+  CRAWLER_PROBE_PER_PAGE: z.coerce.number().int().min(1).max(40).default(10),
   /** Show signed-in products in the call window through a server-side browser (needs the learning browser). */
   REMOTE_VIEW: bool,
   /** Most signed-in product windows open at once. More are shown the plain way. */

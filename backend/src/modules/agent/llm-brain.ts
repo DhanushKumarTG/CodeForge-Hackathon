@@ -15,8 +15,8 @@ export interface LlmBrainOptions {
   debug?: (line: string) => void;
 }
 
-const MAX_REPLY_PARTS = 3;
-const MAX_REPLY_CHARS = 600;
+const MAX_REPLY_PARTS = 5;
+const MAX_REPLY_CHARS = 1100;
 
 /** Alternating user/assistant messages that end with the prospect's current message. */
 export function toMessages(history: ChatTurn[] | undefined, text: string): OrMessage[] {
