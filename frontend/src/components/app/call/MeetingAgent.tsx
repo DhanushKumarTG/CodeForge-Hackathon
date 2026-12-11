@@ -7,8 +7,7 @@ import { api, errorMessage, POLL_MS } from "@/lib/api";
 import type { DemoState, HandoffDetail } from "@/lib/types";
 
 /** The parts of a demo call the meeting room shows. A full DemoState fits, and so does a teammate's handoff. */
-export type MeetingAgentState = Pick<DemoState, "events" | "screen" | "agent"> & {
-  pointer?: DemoState["pointer"];
+export type MeetingAgentState = Pick<DemoState, "events" | "screen" | "agent" | "pointer"> & {
   call: Pick<DemoState["call"], "status">;
   product: Pick<DemoState["product"], "name" | "remote">;
 };
