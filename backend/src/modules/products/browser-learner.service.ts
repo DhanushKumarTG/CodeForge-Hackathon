@@ -607,53 +607,197 @@ export class BrowserLearner {
     }
   }
 
+  private static readonly SSO =
+    /sso|microsoft|google|okta|azure|single sign|sign in with apple|auth0|saml|openid|continue with/i;
+
+  /**
+   * Signs in, and carries on when the page moves under it. Single-page apps and sign-in redirects navigate while the
+   * form is being read ("Execution context was destroyed"), so a move is not a failure: wait for the page to settle
+   * and look again.
+   */
   async signIn(page: Page, start: URL, username: string, password: string, timeout: number): Promise<{ ok: boolean; detail: string }> {
-    const hasPassword = () => page.$('input[type=password]');
-    // The sign-in box, or a link to it, appears once the page has drawn itself.
-    await page.waitForSelector('input[type=password], a[href]', { timeout: 6000 }).catch(() => undefined);
-    if (!(await hasPassword())) {
-      // The start page may only link to the sign-in screen.
-      const href = await page.evaluate(() => {
-        const a = [...document.querySelectorAll('a[href]')].find((x) => /log ?in|sign ?in/i.test(`${x.textContent} ${(x as HTMLAnchorElement).pathname}`));
-        return a ? (a as HTMLAnchorElement).href : null;
-      });
-      if (href) {
-        await this.open(page, href, timeout).catch(() => undefined);
-        await page.waitForSelector('input[type=password]', { timeout: 6000 }).catch(() => undefined);
+    let last = '';
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const r = await this.signInOnce(page, start, username, password, timeout);
+        if (attempt > 0 && !r.ok && (r.detail.startsWith('No login') || r.detail.startsWith('No login form'))) {
+          return { ok: true, detail: `Signed in as ${username}` };
+        }
+        return r;
+      } catch (e) {
+        last = e instanceof Error ? e.message : String(e);
+        if (!/execution context was destroyed|detached|navigat|target closed|frame was/i.test(last)) {
+          return { ok: false, detail: `Could not complete sign-in: ${last}` };
+        }
+        await this.settle(page, 3000).catch(() => undefined);
+        await new Promise((r) => setTimeout(r, 800));
       }
     }
-    if (!(await hasPassword())) return { ok: false, detail: 'No login form found, public pages only' };
+    return { ok: false, detail: `The page kept moving while signing in (${last.slice(0, 80)})` };
+  }
 
-    const before = page.url();
-    const filled = await page.evaluate((user) => {
+  private async hasPasswordField(page: Page) {
+    try {
+      return await page.$('input[type=password]');
+    } catch {
+      return null;
+    }
+  }
+
+  /** Whether this screen needs sign-in, has email/password, or is SSO-only (we never click SSO). */
+  private async loginMode(page: Page): Promise<'none' | 'credentials' | 'sso_only'> {
+    return page.evaluate((ssoRe) => {
       const vis = (e: Element) => {
         const r = (e as HTMLElement).getBoundingClientRect();
         return r.width > 0 && r.height > 0;
       };
-      const inputs = [...document.querySelectorAll('input')].filter((i) => vis(i) && !['password', 'hidden', 'checkbox', 'radio', 'submit', 'button'].includes(i.type)) as HTMLInputElement[];
-      const hint = (i: HTMLInputElement) => `${i.name} ${i.id} ${i.autocomplete} ${i.placeholder} ${i.type}`.toLowerCase();
-      const target = inputs.find((i) => /user|email|login/.test(hint(i)) && !/workspace|company|domain|org/.test(hint(i))) ?? inputs.find((i) => !/workspace|company|domain|org/.test(hint(i)));
-      if (!target) return false;
-      target.focus();
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-      set.call(target, user);
-      target.dispatchEvent(new Event('input', { bubbles: true }));
-      return true;
-    }, username);
-    if (!filled) return { ok: false, detail: 'Found a password box but no username box' };
-    const pw = (await hasPassword())!;
-    await pw.focus();
-    await pw.type(password, { delay: 5 });
-    await page.keyboard.press('Enter');
+      const sso = new RegExp(ssoRe, 'i');
+      const inputs = [...document.querySelectorAll('input')].filter((i) => vis(i)) as HTMLInputElement[];
+      const hasPw = inputs.some((i) => i.type === 'password');
+      if (!hasPw) return 'none';
+      const hasIdentity = inputs.some(
+        (i) =>
+          !['password', 'hidden', 'checkbox', 'radio', 'submit', 'button'].includes(i.type) &&
+          !/workspace|company|domain|org|tenant/.test(`${i.name} ${i.id} ${i.placeholder}`.toLowerCase()),
+      );
+      if (hasIdentity) return 'credentials';
+      const hasSso = [...document.querySelectorAll('button, a, [role="button"]')].some(
+        (el) => vis(el) && sso.test((el.textContent ?? '').trim()),
+      );
+      return hasSso ? 'sso_only' : 'credentials';
+    }, BrowserLearner.SSO.source);
+  }
 
+  /** CSS selector for the main email/username box, if any. */
+  private async identitySelector(page: Page): Promise<string | null> {
+    return page.evaluate(() => {
+      const vis = (e: Element) => {
+        const r = (e as HTMLElement).getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+      const inputs = [...document.querySelectorAll('input')].filter((i) => vis(i)) as HTMLInputElement[];
+      const hint = (i: HTMLInputElement) => `${i.name} ${i.id} ${i.autocomplete} ${i.placeholder} ${i.type}`.toLowerCase();
+      const target =
+        inputs.find((i) => /user|email|login/.test(hint(i)) && !/workspace|company|domain|org|tenant/.test(hint(i))) ??
+        inputs.find(
+          (i) => !['password', 'hidden', 'checkbox', 'radio', 'submit', 'button'].includes(i.type) && !/workspace|company|domain|org|tenant/.test(hint(i)),
+        );
+      if (!target?.id) return null;
+      return `#${CSS.escape(target.id)}`;
+    });
+  }
+
+  private async typeInto(page: Page, selector: string, text: string): Promise<void> {
+    await page.click(selector);
+    await page.keyboard.down('Control');
+    await page.keyboard.press('KeyA');
+    await page.keyboard.up('Control');
+    await page.type(selector, text, { delay: 8 });
+  }
+
+  /** Clicks the email-and-password sign-in control, not "Sign in with SSO" or similar. */
+  private async submitEmailSignIn(page: Page): Promise<boolean> {
+    return page.evaluate((ssoRe) => {
+      const sso = new RegExp(ssoRe, 'i');
+      const vis = (e: Element) => {
+        const r = (e as HTMLElement).getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+      const label = (el: Element) => (el.textContent ?? (el as HTMLInputElement).value ?? '').replace(/\s+/g, ' ').trim();
+      const pick = [...document.querySelectorAll('button, input[type="submit"], [role="button"]')].filter(vis).find((el) => {
+        const t = label(el);
+        return /sign\s*in|log\s*in/i.test(t) && !sso.test(t);
+      });
+      if (!pick) return false;
+      (pick as HTMLElement).click();
+      return true;
+    }, BrowserLearner.SSO.source);
+  }
+
+  private async gotoLoginScreen(page: Page, timeout: number): Promise<void> {
+    if (await this.hasPasswordField(page)) return;
+    const href = await page.evaluate(() => {
+      const a = [...document.querySelectorAll('a[href]')].find((x) => /log ?in|sign ?in/i.test(`${x.textContent} ${(x as HTMLAnchorElement).pathname}`));
+      return a ? (a as HTMLAnchorElement).href : null;
+    });
+    if (href) {
+      await this.open(page, href, timeout).catch(() => undefined);
+      await page.waitForSelector('input[type=password]', { timeout: 6000 }).catch(() => undefined);
+    }
+  }
+
+  private async signInOnce(page: Page, _start: URL, username: string, password: string, timeout: number): Promise<{ ok: boolean; detail: string }> {
+    await page.waitForSelector('input[type=password], a[href]', { timeout: 6000 }).catch(() => undefined);
+    await this.gotoLoginScreen(page, timeout);
+    await this.settle(page, 4000);
+
+    const mode = await this.loginMode(page);
+    if (mode === 'none') return { ok: false, detail: 'No login on this site; reading public pages' };
+    if (mode === 'sso_only') {
+      return {
+        ok: false,
+        detail: 'Only SSO sign-in is offered on this screen; use email/password demo login or hands-on learning',
+      };
+    }
+
+    const before = page.url();
+    const userSel = await this.identitySelector(page);
+    if (userSel) await this.typeInto(page, userSel, username);
+    else {
+      const filled = await page.evaluate((user) => {
+        const vis = (e: Element) => {
+          const r = (e as HTMLElement).getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        };
+        const inputs = [...document.querySelectorAll('input')].filter(
+          (i) => vis(i) && !['password', 'hidden', 'checkbox', 'radio', 'submit', 'button'].includes((i as HTMLInputElement).type),
+        ) as HTMLInputElement[];
+        const hint = (i: HTMLInputElement) => `${i.name} ${i.id} ${i.autocomplete} ${i.placeholder} ${i.type}`.toLowerCase();
+        const target =
+          inputs.find((i) => /user|email|login/.test(hint(i)) && !/workspace|company|domain|org|tenant/.test(hint(i))) ??
+          inputs.find((i) => !/workspace|company|domain|org|tenant/.test(hint(i)));
+        if (!target) return false;
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+        set.call(target, user);
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      }, username);
+      if (!filled) return { ok: false, detail: 'Found a password box but no username box' };
+    }
+
+    const pw = await this.hasPasswordField(page);
+    if (!pw) return { ok: false, detail: 'Login form disappeared before password could be entered' };
+    await pw.click();
+    await page.keyboard.down('Control');
+    await page.keyboard.press('KeyA');
+    await page.keyboard.up('Control');
+    await pw.type(password, { delay: 8 });
+    const clicked = await this.submitEmailSignIn(page);
+    if (!clicked) await page.keyboard.press('Enter');
+
+    const gone = async (): Promise<boolean | undefined> => {
+      try {
+        return !(await this.hasPasswordField(page));
+      } catch {
+        return undefined;
+      }
+    };
     for (let i = 0; i < 24; i++) {
       await new Promise((r) => setTimeout(r, 500));
-      if (!(await hasPassword()) || page.url() !== before) {
-        await this.settle(page, 3000);
-        if (!(await hasPassword())) return { ok: true, detail: `Signed in as ${username}` };
+      const noForm = await gone();
+      if (noForm === undefined) {
+        await this.settle(page, 3000).catch(() => undefined);
+        continue;
+      }
+      if (noForm || page.url() !== before) {
+        await this.settle(page, 3000).catch(() => undefined);
+        if ((await gone()) !== false) return { ok: true, detail: `Signed in as ${username}` };
       }
     }
-    const msg: string = await page.evaluate(() => (document.querySelector('[role=alert]')?.textContent ?? '').trim().slice(0, 120));
+    const msg: string = await page
+      .evaluate(() => (document.querySelector('[role=alert]')?.textContent ?? '').trim().slice(0, 120))
+      .catch(() => '');
     return { ok: false, detail: `Sign-in did not work${msg ? `: ${msg}` : ''}. Check the demo login` };
   }
 

@@ -8,7 +8,9 @@ interface Session {
   context: BrowserContext;
   page: Page;
   path: string;
-  shot: { at: number; screen: string; buf: Buffer } | null;
+  shot: { at: number; screen: string; point: string; buf: Buffer } | null;
+  /** The pointer already shown on this page, so a repeat picture does not replay the move. */
+  pointed: string;
   last: number;
 }
 
@@ -123,9 +125,76 @@ export class RemoteView implements OnModuleDestroy {
     }
     signedIn = true;
     this.log.log(`${callId.slice(0, 8)} window opened for ${start.origin} in ${Date.now() - t0}ms: ${r.ok ? 'signed in' : r.detail}`);
-    const s: Session = { context, page, path: '', shot: null, last: Date.now() };
+    const s: Session = { context, page, path: '', shot: null, pointed: '', last: Date.now() };
     this.sessions.set(callId, s);
     return s;
+  }
+
+  /**
+   * Draws a mouse pointer on the page, moving to the control named `label`, like a person presenting.
+   * The page is only drawn on in this private browser window; nothing is clicked.
+   */
+  private async point(s: Session, label: string): Promise<void> {
+    if (!label) {
+      await s.page.evaluate("document.getElementById('__mm_pointer')?.remove(); document.getElementById('__mm_ring')?.remove();").catch(() => undefined);
+      s.pointed = '';
+      return;
+    }
+    const first = s.pointed !== label;
+    const found = await s.page
+      .evaluate(
+        (text: string, animate: boolean) => {
+          const norm = (x: string) => x.toLowerCase().replace(/\s+/g, ' ').trim();
+          const want = norm(text);
+          const visible = (e: Element) => {
+            const r = e.getBoundingClientRect();
+            const st = getComputedStyle(e);
+            return r.width > 4 && r.height > 4 && st.visibility !== 'hidden' && st.display !== 'none';
+          };
+          const nodes = [...document.querySelectorAll('a,button,[role=button],[role=tab],[role=menuitem],[role=link],th,h1,h2,h3,h4,label,input,select,textarea,li,td,span,p')].filter(visible);
+          const label = (e: Element) => norm((e as HTMLElement).innerText || (e as HTMLInputElement).placeholder || e.getAttribute('aria-label') || '');
+          const scored = nodes
+            .map((e) => ({ e, t: label(e) }))
+            .filter((x) => x.t && (x.t === want || x.t.includes(want) || want.includes(x.t)))
+            .map((x) => ({ ...x, score: (x.t === want ? 0 : 1000) + x.t.length + (/^(A|BUTTON)$/.test(x.e.tagName) || x.e.getAttribute('role') ? -50 : 0) }))
+            .sort((a, b) => a.score - b.score);
+          const hit = scored[0]?.e;
+          if (!hit) return false;
+          hit.scrollIntoView({ block: 'center', inline: 'center' });
+          const r = hit.getBoundingClientRect();
+          const x = r.left + Math.min(r.width / 2, 60);
+          const y = r.top + r.height / 2;
+          let ring = document.getElementById('__mm_ring');
+          let cur = document.getElementById('__mm_pointer');
+          if (!ring) {
+            ring = document.createElement('div');
+            ring.id = '__mm_ring';
+            document.body.appendChild(ring);
+          }
+          if (!cur) {
+            cur = document.createElement('div');
+            cur.id = '__mm_pointer';
+            cur.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M3 2l7.5 19 2.7-8.1L21 10z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+            document.body.appendChild(cur);
+          }
+          Object.assign(ring.style, { position: 'fixed', zIndex: '2147483646', pointerEvents: 'none', left: `${r.left - 6}px`, top: `${r.top - 6}px`, width: `${r.width + 12}px`, height: `${r.height + 12}px`, borderRadius: '10px', border: '3px solid #7c5cff', boxShadow: '0 0 0 6px rgba(124,92,255,.25)', transition: 'all .5s ease' });
+          Object.assign(cur.style, { position: 'fixed', zIndex: '2147483647', pointerEvents: 'none', filter: 'drop-shadow(0 2px 3px rgba(0,0,0,.45))', transition: animate ? 'transform .6s cubic-bezier(.2,.8,.2,1)' : 'none' });
+          if (animate) {
+            cur.style.transform = `translate(${x - 220}px, ${y + 140}px)`;
+            void cur.getBoundingClientRect();
+            cur.style.transition = 'transform .6s cubic-bezier(.2,.8,.2,1)';
+          }
+          cur.style.transform = `translate(${x}px, ${y}px)`;
+          return true;
+        },
+        label,
+        first,
+      )
+      .catch(() => false);
+    if (found) {
+      s.pointed = label;
+      if (first) await new Promise((r) => setTimeout(r, 750));
+    }
   }
 
   /** Opens and signs in the window ahead of the first picture, so the prospect does not wait for it. */
@@ -144,19 +213,21 @@ export class RemoteView implements OnModuleDestroy {
   }
 
   /** A picture of the product at `screen` (a path such as /app/users). */
-  async frame(callId: string, row: Record<string, unknown>, screen: string): Promise<Buffer> {
+  async frame(callId: string, row: Record<string, unknown>, screen: string, point = ''): Promise<Buffer> {
     const c = row as unknown as ProductRow;
     const run = async (): Promise<Buffer> => {
       const s = this.sessions.get(callId) ?? (await this.open(callId, c));
       s.last = Date.now();
-      if (s.shot && s.shot.screen === screen && Date.now() - s.shot.at < 1500) return s.shot.buf;
+      if (s.shot && s.shot.screen === screen && s.shot.point === point && Date.now() - s.shot.at < 1500) return s.shot.buf;
       if (s.path !== screen) {
         const target = new URL(screen, c.product_url).toString();
         await this.learner.open(s.page, target, this.cfg.get('CRAWLER_NAV_TIMEOUT_MS'));
         s.path = screen;
+        s.pointed = '';
       }
+      await this.point(s, point);
       const buf = Buffer.from(await s.page.screenshot({ type: 'jpeg', quality: 72 }));
-      s.shot = { at: Date.now(), screen, buf };
+      s.shot = { at: Date.now(), screen, point, buf };
       return buf;
     };
     // One capture at a time per call, so polling never piles up. The window is created inside the first queued job.

@@ -14,7 +14,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, ApiError, DEFAULT_WORKSPACE } from "@/lib/api";
+import { api, ApiError, DEFAULT_PRODUCT, DEFAULT_WORKSPACE } from "@/lib/api";
 import { Logo } from "@/components/app/ui";
 
 export const Route = createFileRoute("/_mm/demo/")({
@@ -48,9 +48,11 @@ function RequestDemo() {
     retry: false,
   });
   // The product is fixed by the ?product= link (from "Try it as a prospect"). No picker needed.
-  const productId = productFromLink ?? ws.data?.products[0]?.id;
+  const productId = productFromLink || DEFAULT_PRODUCT || ws.data?.products[0]?.id;
   const productName =
-    ws.data?.products.find((x) => x.id === productId)?.name ?? ws.data?.products[0]?.name ?? "the product";
+    ws.data?.products.find((x) => x.id === productId)?.name ??
+    ws.data?.products[0]?.name ??
+    "the product";
   const req = useMutation({
     mutationFn: () =>
       api.post<{ demoToken: string; meetingToken: string | null }>("/demo/meeting-requests", {

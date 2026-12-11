@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AuthLayout } from "@/components/app/AuthLayout";
+import { GoogleSignInButton } from "@/components/app/OAuthButtons";
 import { api, ApiError } from "@/lib/api";
 import type { Me, Plan } from "@/lib/types";
 
@@ -286,6 +287,7 @@ function SignupPage() {
               {step < 2 ? "Continue" : signup.isPending ? "Creating…" : "Create workspace"}
             </Button>
           </Stack>
+          <GoogleSignInButton label="Sign up with Google" />
           <Typography variant="body2" color="text.secondary" textAlign="center">
             Already have a workspace?{" "}
             <Link component={RouterLink} to="/login" underline="hover" sx={{ color: "accent" }}>

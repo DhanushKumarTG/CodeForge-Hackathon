@@ -55,6 +55,12 @@ export const envSchema = z.object({
   AGENT_MAX_TOKENS: z.coerce.number().int().min(0).default(0),
   AGENT_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(20000),
   AGENT_HISTORY_TURNS: z.coerce.number().int().min(2).max(40).default(12),
+  /** Lower is steadier and sticks to the product facts; 0.3 suits a presenter. */
+  AGENT_TEMPERATURE: z.coerce.number().min(0).max(1.5).default(0.3),
+  /** Model calls per turn: one to answer, more only when tools were used. */
+  AGENT_MAX_ROUNDS: z.coerce.number().int().min(1).max(6).default(4),
+  /** How hard the model thinks before answering. Low keeps the voice quick. */
+  AGENT_REASONING_EFFORT: z.enum(['low', 'medium', 'high']).default('low'),
   AGENT_DEBUG: bool,
   LEARN_SAMPLE_STEP_MS: z.coerce.number().int().min(0).max(10000).default(1600),
   CRAWLER_PAGE_LIMIT: z.coerce.number().int().min(1).max(200).default(50),
@@ -106,6 +112,15 @@ export const envSchema = z.object({
   SEED_WORK_START: z.string().default('09:00'),
   SEED_WORK_END: z.string().default('18:00'),
   SEED_SAMPLE_CALLS: z.coerce.number().int().min(0).max(200).default(14),
+
+  // --- OAuth providers. Blank ids/secrets keep the provider disabled; the rest of the app is unaffected.
+  // Google supports sign-up/sign-in and calendar free/busy. Microsoft is reserved for a later release.
+  GOOGLE_CLIENT_ID: z.string().default(''),
+  GOOGLE_CLIENT_SECRET: z.string().default(''),
+  MICROSOFT_CLIENT_ID: z.string().default(''),
+  MICROSOFT_CLIENT_SECRET: z.string().default(''),
+  MICROSOFT_TENANT: z.string().default('common'),
+  OAUTH_REDIRECT_BASE_URL: z.string().url().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
