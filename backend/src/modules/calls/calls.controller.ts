@@ -1,4 +1,4 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { AuthUser, CurrentUser, RequirePermission } from '../../common/decorators';
 import { ZodPipe } from '../../common/zod.pipe';
 import { CallsService, ListCallsQuery, listCallsSchema } from './calls.service';
@@ -17,6 +17,12 @@ export class CallsController {
   @RequirePermission('calls.read_all')
   stats(@CurrentUser() me: AuthUser) {
     return this.calls.stats(me);
+  }
+
+  /** Runs the Insights agent for an ended call and returns the report. Safe to repeat. */
+  @Post(':id/insights')
+  insights(@CurrentUser() me: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.calls.writeInsights(me, id);
   }
 
   @Get(':id')

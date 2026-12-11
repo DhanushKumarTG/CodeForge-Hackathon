@@ -18,6 +18,7 @@ import {
   Typography,
 } from "@mui/material";
 import CallEndOutlinedIcon from "@mui/icons-material/CallEndOutlined";
+import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import CloseIcon from "@mui/icons-material/Close";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
@@ -45,6 +46,8 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { AgentChat, useMeetingAgent, type MeetingAgent } from "@/components/app/call/MeetingAgent";
+import { CallFeedbackForm } from "@/components/app/call/CallFeedbackForm";
+import type { CallFeedbackInput } from "@/lib/types";
 import { useAgentVoice } from "@/hooks/use-agent-media";
 import { VOICE } from "@/lib/voice-config";
 import { fixNames, isEcho, useCallVoice } from "@/components/app/call/useCallVoice";
@@ -86,6 +89,21 @@ function MeetingPage() {
   const auto = useRef(false);
   const [credentials, setCredentials] = useState<JoinCredentials | null>(null);
   const [left, setLeft] = useState(false);
+  // The demo token of the call just left; feedback is stored against its session on the backend.
+  const [feedbackToken, setFeedbackToken] = useState<string | undefined>();
+  const [feedbackDone, setFeedbackDone] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const submitFeedback = useMutation({
+    mutationFn: (feedback: CallFeedbackInput) => {
+      if (!feedbackToken) return Promise.resolve();
+      return api.post(`/demo/${feedbackToken}/feedback`, feedback);
+    },
+    onSuccess: () => {
+      setFeedbackDone(true);
+      setFeedbackError(null);
+    },
+    onError: (e: Error) => setFeedbackError(e.message),
+  });
   const meeting = useQuery({
     queryKey: ["public-meeting", token],
     queryFn: () => api.get<MeetingDetails>(`/meetings/${token}`),
@@ -95,6 +113,9 @@ function MeetingPage() {
     mutationFn: () => api.post<JoinCredentials>(`/meetings/${token}/join`, { name: name.trim() }),
     onSuccess: (value) => {
       setLeft(false);
+      setFeedbackDone(false);
+      setFeedbackError(null);
+      setFeedbackToken(undefined);
       setCredentials(value);
     },
   });
@@ -159,10 +180,44 @@ function MeetingPage() {
             visitorName={name.trim()}
             demoUrl={meeting.data?.productUrl}
             productName={meeting.data?.productName ?? "product"}
-            onLeave={() => {
+            onLeave={(endedToken) => {
+              setFeedbackToken(endedToken);
               setCredentials(null);
               setLeft(true);
             }}
+          />
+        ) : left && feedbackDone ? (
+          <Box sx={{ maxWidth: 420, mx: "auto", my: "auto", textAlign: "center", px: 2 }}>
+            <Stack alignItems="center" spacing={1.5}>
+              <CheckCircleOutlineRoundedIcon sx={{ fontSize: 48, color: "primary.main" }} />
+              <Typography variant="h2" component="h1" sx={{ fontSize: { xs: 24, sm: 30 } }}>
+                Thanks for the feedback
+              </Typography>
+              <Typography color="text.secondary">
+                It helps us make every demo a little better. You can close this page now.
+              </Typography>
+              <Button
+                variant="outlined"
+                onClick={() => {
+                  setLeft(false);
+                  setFeedbackDone(false);
+                  setFeedbackError(null);
+                  setName("");
+                }}
+                sx={{ mt: 1 }}
+              >
+                Join another demo
+              </Button>
+            </Stack>
+          </Box>
+        ) : left ? (
+          // Right after leaving, show the short feedback card instead of the join form.
+          <CallFeedbackForm
+            productName={meeting.data?.productName ?? "product"}
+            submitting={submitFeedback.isPending}
+            error={feedbackError}
+            onSubmit={(feedback) => submitFeedback.mutate(feedback)}
+            onSkip={() => setFeedbackDone(true)}
           />
         ) : nameFromLink && !left && !join.isError ? (
           // Arrived from the demo form: the name is already known and the join happens by itself,
@@ -203,7 +258,6 @@ function MeetingPage() {
                   joining you agree to talk with an AI.
                 </Typography>
               </Box>
-              {left && <Alert severity="success">You left the meeting.</Alert>}
               {join.isError && <Alert severity="error">{join.error.message}</Alert>}
               <TextField
                 label="Your name"
@@ -880,7 +934,7 @@ function ConnectedMeeting({
   visitorName: string;
   demoUrl: string | undefined;
   productName: string;
-  onLeave: () => void;
+  onLeave: (endedToken: string | undefined) => void;
 }) {
   const [room, setRoom] = useState<Room | null>(null);
   const [videos, setVideos] = useState<VideoTile[]>([]);
@@ -1129,7 +1183,7 @@ function ConnectedMeeting({
     return (
       <Stack spacing={2} alignItems="center" justifyContent="center" sx={{ flex: 1, minHeight: 0 }}>
         <Alert severity="error">{error}</Alert>
-        <Button onClick={onLeave}>Return to meeting details</Button>
+        <Button onClick={() => onLeave(agent.callToken)}>Return to meeting details</Button>
       </Stack>
     );
   }
@@ -1441,7 +1495,7 @@ function ConnectedMeeting({
           onToggleTranscript={() => setTranscriptOpen((v) => !v)}
           onLeave={() => {
             agent.leave();
-            onLeave();
+            onLeave(agent.callToken);
           }}
         />
       </Box>

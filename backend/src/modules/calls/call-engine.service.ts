@@ -18,6 +18,7 @@ import { StreamableFile } from '@nestjs/common';
 import { screensForMap } from '../products/screens';
 import { Candidate, nextSlot, selectCandidates } from '../handoffs/selection';
 import { DEMO_SCREENS } from '../products/sample-map';
+import { InsightsService } from './insights.service';
 import { EventLike, buildReport, screenLabel, summarise } from './report';
 
 type Row = Record<string, any>;
@@ -32,6 +33,17 @@ export const requestSchema = z.object({
   mode: z.enum(['solo', 'team']).default('team'),
 });
 export type RequestDto = z.infer<typeof requestSchema>;
+
+/** Post-call feedback, tied to the demo call the visitor just left. */
+export const feedbackSchema = z.object({
+  stars: z.number().int().min(1).max(5),
+  narrativeSound: z.enum(['natural', 'awkward', 'clear', 'hard_to_follow']),
+  phraseReaction: z.enum(['fast', 'slow', 'about_right']),
+  wouldRecommend: z.boolean().optional(),
+  foundUseful: z.boolean().optional(),
+  comment: z.string().trim().max(1000).optional(),
+});
+export type FeedbackDto = z.infer<typeof feedbackSchema>;
 
 const HIDDEN_STAGES = new Set(['offered', 'offer_closed']);
 const PROSPECT_TYPES = new Set(['agent_said', 'prospect_said', 'teammate_said', 'action', 'handoff']);
@@ -60,6 +72,7 @@ export class CallEngine {
     private readonly agent: AgentService,
     private readonly remote: RemoteView,
     private readonly runtime: AgentRuntimeService,
+    private readonly insights: InsightsService,
   ) {}
 
   // ---------------------------------------------------------------- loading
@@ -490,13 +503,14 @@ export class CallEngine {
     return this.state(token);
   }
 
-  async end(token: string, rating?: -1 | 1) {
+  async end(token: string, rating?: -1 | 1, feedback?: FeedbackDto) {
     const c = await this.loadByToken(token);
     if (c.status === 'ended') return this.state(token);
     void this.remote.close(c.id);
     void this.runtime.close(c.id);
     if (c.status === 'lobby') {
       await this.ds.query(`update calls set status = 'ended', ended_at = now(), duration_sec = 0, summary = 'The prospect left before the demo started.' where id = $1`, [c.id]);
+      await this.saveFeedback(c.id, feedback);
       return this.state(token);
     }
     const duration = this.atSec(c);
@@ -527,7 +541,31 @@ export class CallEngine {
       `update calls set status = 'ended', ended_at = now(), duration_sec = $2, summary = $3, next_step = $4, next_owner_id = $5, rating = $6 where id = $1`,
       [c.id, duration, summary, nextStep, owner?.user_id ?? null, rating ?? null],
     );
+    await this.saveFeedback(c.id, feedback);
+    // The Insights agent reads the finished call and saves its report, so it is ready when the team opens the call.
+    this.insights.generateInBackground(c.id);
     return this.state(token);
+  }
+
+  /** Public feedback entry point: works even if the call was already ended by a first hang-up. */
+  async saveFeedbackForToken(token: string, f: FeedbackDto) {
+    const c = await this.loadByToken(token);
+    await this.saveFeedback(c.id, f);
+    return { ok: true };
+  }
+
+  /** Store post-call feedback against its session call. A repeat submission is idempotent. */
+  private async saveFeedback(callId: string, f?: FeedbackDto) {
+    if (!f) return;
+    await this.ds.query(
+      `insert into call_feedback (call_id, stars, narrative_sound, phrase_reaction, would_recommend, found_useful, comment)
+       values ($1, $2, $3, $4, $5, $6, $7)
+       on conflict (call_id) do update set
+         stars = excluded.stars, narrative_sound = excluded.narrative_sound,
+         phrase_reaction = excluded.phrase_reaction, would_recommend = excluded.would_recommend,
+         found_useful = excluded.found_useful, comment = excluded.comment, created_at = now()`,
+      [callId, f.stars, f.narrativeSound, f.phraseReaction, f.wouldRecommend ?? null, f.foundUseful ?? null, f.comment || null],
+    );
   }
 
   // ---------------------------------------------------------------- routing and handoff

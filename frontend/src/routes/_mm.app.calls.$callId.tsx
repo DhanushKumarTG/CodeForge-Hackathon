@@ -9,6 +9,7 @@ import LightbulbOutlinedIcon from "@mui/icons-material/LightbulbOutlined";
 import { api } from "@/lib/api";
 import { clock, dateTime, duration, SCREEN_LABEL } from "@/lib/format";
 import type { CallDetail } from "@/lib/types";
+import { InsightsPanel } from "@/components/app/InsightsPanel";
 import {
   ActorAvatar,
   EmptyState,
@@ -89,6 +90,8 @@ function CallReport() {
           </Stack>
         </Section>
       </Box>
+
+      <InsightsPanel detail={q.data!} />
 
       <Grid container spacing={2.5} sx={{ mb: 2.5 }}>
         <Grid size={{ xs: 6, md: 3 }}>

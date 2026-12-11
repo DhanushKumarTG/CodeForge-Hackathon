@@ -8,10 +8,11 @@ import { CallsController } from './calls.controller';
 import { CallsService } from './calls.service';
 import { DemoController } from './demo.controller';
 import { HandoffsController } from './handoffs.controller';
+import { InsightsService } from './insights.service';
 
 @Module({
   imports: [AgentModule, ProductsModule, MeetingsModule],
   controllers: [CallsController, DemoController, HandoffsController],
-  providers: [CallEngine, CallsService, RemoteView],
+  providers: [CallEngine, CallsService, RemoteView, InsightsService],
 })
 export class CallsModule {}

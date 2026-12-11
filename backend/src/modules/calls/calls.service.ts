@@ -1,9 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { AuthUser } from '../../common/decorators';
 import { TOPIC_LABELS, Topic } from '../../common/permissions';
+import { InsightsService } from './insights.service';
 import { buildReport } from './report';
 
 type Row = Record<string, any>;
@@ -19,7 +20,17 @@ export type ListCallsQuery = z.infer<typeof listCallsSchema>;
 /** Read side of calls for the admin dashboard, call list and call report. */
 @Injectable()
 export class CallsService {
-  constructor(@InjectDataSource() private readonly ds: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly ds: DataSource,
+    private readonly insights: InsightsService,
+  ) {}
+
+  /** (Re)writes the Insights report for an ended call the caller is allowed to see. */
+  async writeInsights(me: AuthUser, id: string) {
+    const detail = await this.get(me, id);
+    if (detail.call.status !== 'ended') throw new ConflictException('The report is written when the call ends');
+    return this.insights.generate(id);
+  }
 
   private scope(me: AuthUser, params: unknown[]): string {
     if (me.permissions.includes('calls.read_all')) return '';
@@ -132,6 +143,19 @@ export class CallsService {
     );
     const c = rows[0];
     if (!c) throw new NotFoundException('Call not found');
+    const feedbackRows: Row[] = await this.ds.query('select * from call_feedback where call_id = $1', [id]);
+    const f = feedbackRows[0];
+    const feedback = f
+      ? {
+          stars: f.stars as number,
+          narrativeSound: f.narrative_sound as string,
+          phraseReaction: f.phrase_reaction as string,
+          wouldRecommend: (f.would_recommend as boolean | null) ?? null,
+          foundUseful: (f.found_useful as boolean | null) ?? null,
+          comment: (f.comment as string | null) ?? null,
+          createdAt: new Date(f.created_at).toISOString(),
+        }
+      : null;
     const events: Row[] = await this.ds.query('select * from call_events where call_id = $1 order by id', [id]);
     const handoffs: Row[] = await this.ds.query(
       `select h.id, h.topic, h.status, h.attempt, h.invited_at, h.responded_at, h.booked_slot, u.full_name, r.name as role_name
@@ -156,7 +180,9 @@ export class CallsService {
         nextStep: (c.next_step as string | null) ?? null,
         rating: (c.rating as number | null) ?? null,
         isSample: c.is_sample as boolean,
+        feedback,
       },
+      insights: (c.insights as unknown) ?? null,
       report,
       handoffs: handoffs.map((h) => ({
         id: h.id as string,
