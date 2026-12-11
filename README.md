@@ -93,30 +93,34 @@ Before you change something, check these rules from `AGENTS.md`:
 **AI-generated components.** The page's code and copy were written with Claude Code (Anthropic) and reviewed by the team:
 
 - the landing page's sections, visuals, theme toggle, sample data and tests, built on a starter template;
+- the voice module in `voice/`;
 - the copy;
 - this README.
 
 **External dependencies.**
 
-| Dependency                       | Used for                                   |
-| -------------------------------- | ------------------------------------------ |
-| React, TanStack Start and Router | App framework and routing                  |
-| Vite                             | Dev server and build                       |
-| Tailwind CSS v4                  | Styling                                    |
-| shadcn/ui on Radix UI            | UI primitives                              |
-| Motion (`motion/react`)          | Interactive animation                      |
-| Lucide                           | Icons                                      |
-| Vitest, Testing Library, jsdom   | Tests                                      |
-| ESLint, Prettier                 | Linting and formatting                     |
-| Geist and Geist Mono             | Fonts, loaded from Google Fonts at runtime |
+| Dependency                                      | Used for                                            |
+| ----------------------------------------------- | --------------------------------------------------- |
+| React, TanStack Start and Router                | App framework and routing                           |
+| Vite                                            | Dev server and build                                |
+| Tailwind CSS v4                                 | Styling                                             |
+| shadcn/ui on Radix UI                           | UI primitives                                       |
+| Motion (`motion/react`)                         | Interactive animation                               |
+| Lucide                                          | Icons                                               |
+| Vitest, Testing Library, jsdom                  | Tests                                               |
+| ESLint, Prettier                                | Linting and formatting                              |
+| Geist and Geist Mono                            | Fonts, loaded from Google Fonts at runtime          |
+| LiveKit Agents for Node, Deepgram and OpenAI plugins | Voice module (`voice/`): call audio and model pipeline |
+| Deepgram (Nova-3, Aura-2)                       | Voice module: speech-to-text and text-to-speech API |
+| NVIDIA Nemotron 3.5 Lightning (hosted API)      | Voice module: the agent's language model            |
 
-The full list is in `package.json`.
+The full list is in each folder's `package.json`.
 
 **Data.** The repo holds no production credentials and no customer or company data.
 
 ## Run it locally
 
-You need Node 20 or newer and a local PostgreSQL. The API reads every setting from `backend/.env` (see `backend/.env.example`), and the web app reads `frontend/.env`.
+You need Node 20 or newer (22.18 or newer for `voice/`) and a PostgreSQL database: the team's Neon database (see [Neon project](#neon-project)) or a local one with `PGSSLMODE=disable`. The API reads every setting from `backend/.env` (see `backend/.env.example`), and the web app reads `frontend/.env`.
 
 ```bash
 # 1. API (NestJS, port 4000)
@@ -144,8 +148,8 @@ Sign in at `/login` with workspace `tasknest`, a username and the `DEFAULT_USER_
 
 Try the whole story: open `/demo?workspace=tasknest` as a prospect, accept the AI notice, ask for reminders, then ask "what does it cost for 25 users?" and say yes. Sign in as `priya.sharma` in another browser window, open My alerts and join the call.
 
-Other commands: `npm test` (API unit tests), `npm run db:reset` (empties the database), `npm run build` in either folder.
+Other commands: `npm test` (API unit tests), `npm run db:reset` (empties the database; on the shared Neon database it needs `RESET_HOSTED=yes`), `npm run build` in either folder.
 
 ### What is real and what is simulated
 
-The accounts, roles, routing, product setup, call records, handoff queue, reports and Product Voice are real and stored in PostgreSQL. The live call is a chat-driven demo room: the agent is a rule-based brain behind a small interface (`backend/src/modules/agent/agent-brain.ts`), and the shared screen shows mock TaskNest screens. Video, speech and a browser that drives a real product are not built yet. Product learning from a URL runs a read-only crawler; addresses ending in `.example` use the built-in sample map.
+The accounts, roles, routing, product setup, call records, handoff queue, reports and Product Voice are real and stored in PostgreSQL. The live call is a chat-driven demo room: the agent is a rule-based brain behind a small interface (`backend/src/modules/agent/agent-brain.ts`), and the shared screen shows mock TaskNest screens. Video and a browser that drives a real product are not built yet; speech-to-text and text-to-speech are ready in `voice/` but not wired into the call. Product learning from a URL runs a read-only crawler; addresses ending in `.example` use the built-in sample map.

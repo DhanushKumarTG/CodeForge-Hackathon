@@ -39,7 +39,7 @@ import { useAgentVoice } from "@/hooks/use-agent-media";
 import { ChatLog } from "../ChatLog";
 import { ProductWindow } from "../ScreenRenderer";
 import { Logo } from "../ui";
-import { useCallVoice } from "./useCallVoice";
+import { fixNames, isEcho, useCallVoice } from "./useCallVoice";
 
 const ring = keyframes`0%{box-shadow:0 0 0 0 var(--ring)}70%{box-shadow:0 0 0 10px transparent}100%{box-shadow:0 0 0 0 transparent}`;
 const dots = keyframes`0%,80%,100%{opacity:.25}40%{opacity:1}`;
@@ -231,10 +231,14 @@ function Room({ s, elapsed, busy, onSend, onEnd, ending, setEnding, endPending, 
     () => s.events.filter((e) => e.type === "agent_said").map((e) => ({ id: e.id, text: e.body })),
     [s.events],
   );
-  useAgentVoice(token, s.agent, s.call.status === "live");
+  // One voice at a time: the server voice when it is set up, otherwise the browser reads each line.
+  const serverVoice = useAgentVoice(token, s.agent, s.call.status === "live" && !!s.agent?.tts);
   const voice = useCallVoice({
     agentLines: s.agent?.tts ? [] : agentLines,
-    onTranscript: (t) => onSend(t),
+    onTranscript: (t) => {
+      if (!isEcho(t, agentLines[agentLines.length - 1]?.text)) onSend(fixNames(t, [s.product.name]));
+    },
+    agentBusy: serverVoice.playing || !!s.agent?.speaking,
   });
 
   const first = s.call.prospectName.split(" ")[0] ?? s.call.prospectName;

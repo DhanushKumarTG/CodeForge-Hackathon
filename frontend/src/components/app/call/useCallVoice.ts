@@ -38,7 +38,61 @@ interface Options {
   agentLines: AgentLine[];
   /** Called with each finished phrase the person speaks while the mic is on. */
   onTranscript: (text: string) => void;
+  /** True while MetaMate is heard some other way (server voice), so the mic must not listen. */
+  agentBusy?: boolean;
+  /** Listens whenever true, for a host that owns the mic button. */
+  listen?: boolean;
 }
+
+const words = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+
+/**
+ * True when what the mic heard is MetaMate's own line coming back through the speakers.
+ * Short phrases always count as the person's, so "show the board" or "yes" are never dropped.
+ */
+export function isEcho(heard: string, said: string | undefined): boolean {
+  const h = words(heard);
+  if (!said || h.length < 4) return false;
+  // A run of 4+ words in the same order as MetaMate's line is its own voice, not a reply.
+  return ` ${words(said).join(" ")} `.includes(` ${h.join(" ")} `);
+}
+
+/** What browser speech recognition hears instead of "MetaMate", a word it does not know. */
+const METAMATE_MISHEARD = [
+  "mathematics",
+  "mathematic",
+  "met a mate",
+  "meet a mate",
+  "made a mate",
+  "metal mate",
+  "meta mate",
+  "metamate",
+];
+
+/**
+ * Puts product names back into what the mic heard: the browser has no custom vocabulary,
+ * so "TaskNest" arrives as "task nest" and "MetaMate" as "mathematics".
+ */
+export function fixNames(text: string, names: string[]): string {
+  let out = text;
+  for (const name of new Set(["MetaMate", ...names])) {
+    const spaced = name.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+    const heard = [spaced, name.toLowerCase(), ...(name === "MetaMate" ? METAMATE_MISHEARD : [])];
+    for (const h of heard) {
+      const pattern = h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
+      out = out.replace(new RegExp(`\\b${pattern}\\b`, "gi"), name);
+    }
+  }
+  return out;
+}
+
+/** How long to wait after MetaMate stops talking before listening, so the room's echo dies down. */
+const ECHO_TAIL_MS = 700;
 
 /**
  * The call's audio, using only what the browser provides (no cloud service, no key):
@@ -46,13 +100,19 @@ interface Options {
  * - mic: what the person says is turned into a message
  * Both are off-switchable at any time, and either is simply unavailable if the browser lacks it.
  */
-export function useCallVoice({ agentLines, onTranscript }: Options) {
+export function useCallVoice({
+  agentLines,
+  onTranscript,
+  agentBusy = false,
+  listen: forced,
+}: Options) {
   const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
   const Ctor = recognitionCtor();
   const canListen = !!Ctor;
 
   const [speakerOn, setSpeakerOn] = useState(true);
-  const [micOn, setMicOn] = useState(false);
+  const [micSwitch, setMicOn] = useState(false);
+  const micOn = micSwitch || !!forced;
   const [agentSpeaking, setAgentSpeaking] = useState(false);
   const [heard, setHeard] = useState("");
   const [micError, setMicError] = useState<string | null>(null);
@@ -68,6 +128,8 @@ export function useCallVoice({ agentLines, onTranscript }: Options) {
     const fresh = agentLines.filter((l) => l.id > (spoken.current ?? 0));
     spoken.current = last;
     if (!speakerOn || !canSpeak || fresh.length === 0) return;
+    // Mark speaking now, not on the first onstart, so the mic closes before any sound plays.
+    setAgentSpeaking(true);
     for (const line of fresh) {
       const u = new SpeechSynthesisUtterance(line.text);
       u.lang = navigator.language || "en-US";
@@ -92,55 +154,62 @@ export function useCallVoice({ agentLines, onTranscript }: Options) {
   const latest = useRef(onTranscript);
   latest.current = onTranscript;
   useEffect(() => {
-    if (!micOn || agentSpeaking || !Ctor) return;
-    const rec = new Ctor();
-    rec.lang = navigator.language || "en-US";
-    rec.continuous = false;
-    rec.interimResults = true;
+    if (!micOn || agentSpeaking || agentBusy || !Ctor) return;
+    let rec: Recognition | null = null;
     let keep = true;
-    rec.onresult = (e) => {
-      let interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i]!;
-        const t = r[0]?.transcript ?? "";
-        if (r.isFinal) {
-          setHeard("");
-          if (t.trim()) latest.current(t.trim());
-        } else interim += t;
-      }
-      if (interim) setHeard(interim);
-    };
-    rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        keep = false;
-        setMicOn(false);
-        setMicError("Microphone access was blocked. Allow it in your browser to speak.");
-      }
-    };
-    // The browser ends each phrase; start again for as long as the mic is on.
-    rec.onend = () => {
-      setHeard("");
-      if (keep) {
-        try {
-          rec.start();
-        } catch {
-          /* already starting */
+    const listen = () => {
+      rec = new Ctor();
+      rec.lang = navigator.language || "en-US";
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.onresult = (e) => {
+        let interim = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const r = e.results[i]!;
+          const t = r[0]?.transcript ?? "";
+          if (r.isFinal) {
+            setHeard("");
+            if (t.trim()) latest.current(t.trim());
+          } else interim += t;
         }
+        if (interim) setHeard(interim);
+      };
+      rec.onerror = (e) => {
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          keep = false;
+          setMicOn(false);
+          setMicError("Microphone access was blocked. Allow it in your browser to speak.");
+        }
+      };
+      // The browser ends each phrase; start again for as long as the mic is on.
+      rec.onend = () => {
+        setHeard("");
+        if (keep) {
+          try {
+            rec?.start();
+          } catch {
+            /* already starting */
+          }
+        }
+      };
+      try {
+        rec.start();
+        setMicError(null);
+      } catch {
+        /* ignore a double start */
       }
     };
-    try {
-      rec.start();
-      setMicError(null);
-    } catch {
-      /* ignore a double start */
-    }
+    const timer = window.setTimeout(listen, ECHO_TAIL_MS);
     return () => {
       keep = false;
-      rec.onend = null;
-      rec.abort();
+      window.clearTimeout(timer);
+      if (rec) {
+        rec.onend = null;
+        rec.abort();
+      }
       setHeard("");
     };
-  }, [micOn, agentSpeaking, Ctor]);
+  }, [micOn, agentSpeaking, agentBusy, Ctor]);
 
   const toggleMic = useCallback(() => {
     if (!canListen) {

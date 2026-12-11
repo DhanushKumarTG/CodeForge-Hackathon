@@ -16,6 +16,7 @@ import { ALL_ENTITIES } from './entities';
           username: cfg.get('PGUSER'),
           password: cfg.get('PGPASSWORD'),
           database: cfg.get('PGDATABASE'),
+          ssl: cfg.get('PGSSLMODE') === 'require',
         }),
     }),
     TypeOrmModule.forFeature(ALL_ENTITIES),

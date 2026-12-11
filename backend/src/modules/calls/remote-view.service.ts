@@ -109,7 +109,18 @@ export class RemoteView implements OnModuleDestroy {
     });
     const timeout = this.cfg.get('CRAWLER_NAV_TIMEOUT_MS');
     await this.learner.open(page, start.toString(), timeout);
-    const r = await this.learner.signIn(page, start, c.demo_username!, decryptSecret(c.demo_secret_enc!, this.cfg.get('SECRETS_KEY')), timeout);
+    const password = decryptSecret(c.demo_secret_enc!, this.cfg.get('SECRETS_KEY'));
+    // A slow single-page app can still be drawing when the first attempt looks for its sign-in box, so try up to three times.
+    let r = await this.learner.signIn(page, start, c.demo_username!, password, timeout);
+    for (let i = 0; i < 2 && !r.ok; i++) {
+      this.log.warn(`${callId.slice(0, 8)} sign-in attempt ${i + 1} failed: ${r.detail}`);
+      await this.learner.open(page, start.toString(), timeout);
+      r = await this.learner.signIn(page, start, c.demo_username!, password, timeout);
+    }
+    if (!r.ok && !r.detail.startsWith('No login form')) {
+      await context.close().catch(() => undefined);
+      throw new ServiceUnavailableException(`The product window could not sign in: ${r.detail}`);
+    }
     signedIn = true;
     this.log.log(`${callId.slice(0, 8)} window opened for ${start.origin} in ${Date.now() - t0}ms: ${r.ok ? 'signed in' : r.detail}`);
     const s: Session = { context, page, path: '', shot: null, last: Date.now() };

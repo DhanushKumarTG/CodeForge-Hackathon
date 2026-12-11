@@ -182,18 +182,30 @@ export class BrowserSession {
 
   private async tryLogin(username: string, password: string): Promise<void> {
     if (!this.page) return;
-    const user = this.page
-      .locator('input[type="email"], input[name*="user" i], input[name*="email" i], input[autocomplete="username"]')
+    const page = this.page;
+    const pass = page.locator('input[type="password"]').first();
+    const hasForm = async () => (await pass.count()) > 0;
+    // The start page is often a marketing page that only links to the sign-in screen, and a single-page app
+    // draws its form a moment after the load event, so wait for either before deciding there is no form.
+    await page.waitForSelector('input[type="password"], a[href]', { timeout: 6000 }).catch(() => undefined);
+    if (!(await hasForm())) {
+      const link = page.getByRole('link', { name: /^(sign ?in|log ?in)$/i }).first();
+      if (await link.count()) {
+        await link.click().catch(() => undefined);
+        await page.waitForSelector('input[type="password"]', { timeout: 6000 }).catch(() => undefined);
+      }
+    }
+    if (!(await hasForm())) return;
+    const user = page
+      .locator('input[type="email"], input[name*="user" i], input[name*="email" i], input[autocomplete="username"], input[type="text"]')
       .first();
-    const pass = this.page.locator('input[type="password"]').first();
-    if (!(await user.count()) || !(await pass.count())) return;
+    if (!(await user.count())) return;
     await user.fill(username);
     await pass.fill(password);
-    const submit = this.page.getByRole('button', { name: /^sign in$/i }).or(this.page.getByRole('button', { name: /^log in$/i })).or(this.page.locator('button[type="submit"]')).first();
-    if (await submit.count()) {
-      await submit.click();
-      await this.page.waitForTimeout(1200);
-    }
+    await pass.press('Enter');
+    // Signed in once the password box is gone; otherwise leave the page as it is.
+    await page.waitForSelector('input[type="password"]', { state: 'detached', timeout: 8000 }).catch(() => undefined);
+    await page.waitForTimeout(600);
   }
 }
 

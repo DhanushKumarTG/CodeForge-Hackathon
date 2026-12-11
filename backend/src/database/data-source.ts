@@ -8,6 +8,7 @@ export interface DbSettings {
   username: string;
   password: string;
   database: string;
+  ssl: boolean;
 }
 
 /** Shared by the Nest app and the migrate, seed and reset scripts. Schema changes go through migrations only. */
@@ -19,6 +20,7 @@ export function buildDataSourceOptions(db: DbSettings): DataSourceOptions {
     username: db.username,
     password: db.password,
     database: db.database,
+    ssl: db.ssl,
     entities: ALL_ENTITIES,
     namingStrategy: new SnakeNamingStrategy(),
     synchronize: false,

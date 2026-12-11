@@ -38,6 +38,7 @@ import {
   Room,
   RoomEvent,
   Track,
+  type Participant,
   type RemoteAudioTrack,
   type RemoteVideoTrack,
 } from "livekit-client";
@@ -45,6 +46,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { AgentChat, useMeetingAgent, type MeetingAgent } from "@/components/app/call/MeetingAgent";
 import { useAgentVoice } from "@/hooks/use-agent-media";
+import { fixNames, isEcho, useCallVoice } from "@/components/app/call/useCallVoice";
 import { RemoteImage } from "@/components/app/ScreenRenderer";
 import { ErrorState } from "@/components/app/ui";
 
@@ -252,6 +254,8 @@ interface MeetingPerson {
  */
 const isForeignAgent = (p: { identity: string; isAgent?: boolean }) =>
   p.isAgent === true || p.identity.startsWith("agent-");
+
+const displayName = (p: Participant) => (p.isAgent ? "MetaMate (AI)" : p.name || p.identity);
 
 function safeHttpUrl(value: string | undefined) {
   if (!value) return null;
@@ -872,11 +876,23 @@ function ConnectedMeeting({
     );
     return () => clearTimeout(timer);
   }, [lastAiId, lastAiLength]);
-  useAgentVoice(
+  const agentVoice = useAgentVoice(
     agent.callToken ?? "",
     agent.state?.agent,
     Boolean(agent.callToken) && agent.state?.call.status === "live",
   );
+  // The visitor talks to MetaMate with the room's mic button: what they say becomes a message to the presenter.
+  const lastSaid = useRef<string | undefined>(undefined);
+  lastSaid.current = lastAi?.body;
+  const sendToAgent = agent.send;
+  useCallVoice({
+    agentLines: [],
+    listen: micEnabled && agent.state?.call.status === "live",
+    agentBusy: agentVoice.playing || agent.busy,
+    onTranscript: (t) => {
+      if (!isEcho(t, lastSaid.current)) sendToAgent(fixNames(t, [agent.state?.product.name ?? ""]));
+    },
+  });
   const [remoteBroken, setRemoteBroken] = useState(false);
   // Where the presenter says the demo is. A product shown through the server browser is a picture; any other
   // product is the page itself, opened at that screen.
@@ -903,7 +919,7 @@ function ConnectedMeeting({
           ...[...activeRoom.remoteParticipants.values()].filter((p) => !isForeignAgent(p)),
         ].map((participant) => ({
           id: participant.sid || participant.identity,
-          name: participant.name || participant.identity,
+          name: displayName(participant),
           isLocal: participant === local,
         })),
       );
@@ -918,7 +934,7 @@ function ConnectedMeeting({
           {
             id,
             participantId: participant.sid,
-            name: participant.name || participant.identity,
+            name: displayName(participant),
             track: track as RemoteVideoTrack,
           },
         ]);
