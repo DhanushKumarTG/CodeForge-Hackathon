@@ -2,7 +2,7 @@ import { GoneException } from '@nestjs/common';
 import { TokenVerifier } from 'livekit-server-sdk';
 import { DataSource } from 'typeorm';
 import { AppConfig } from '../../config/app-config.service';
-import { MeetingsService } from './meetings.service';
+import { MeetingsService, roomMetadata } from './meetings.service';
 
 const API_KEY = 'meeting-test-key';
 const API_SECRET = 'meeting-test-secret';
@@ -67,5 +67,32 @@ describe('MeetingsService.join', () => {
     await expect(
       service.join('meeting-link-token', 'Guest'),
     ).rejects.toBeInstanceOf(GoneException);
+  });
+});
+
+describe('roomMetadata', () => {
+  it('passes the product facts the voice agent reads, without internal fields', () => {
+    const meta = JSON.parse(
+      roomMetadata({
+        name: 'TaskNest',
+        url: 'https://tasknest.example',
+        product_map: {
+          features: [{ name: 'Approvals', purpose: 'Sign off tasks', keywords: ['approve'], screen: 'approvals' }],
+          workflows: [{ name: 'Create a task', steps: ['Open board', 'Add task'] }],
+        },
+      }),
+    );
+    expect(meta).toEqual({
+      product: 'TaskNest',
+      url: 'https://tasknest.example',
+      features: [{ name: 'Approvals', purpose: 'Sign off tasks' }],
+      workflows: [{ name: 'Create a task', steps: ['Open board', 'Add task'] }],
+      vocabulary: [],
+      avoid: [],
+    });
+  });
+
+  it('works for a product that has not been learned yet', () => {
+    expect(JSON.parse(roomMetadata({ name: 'New', url: 'https://new.example', product_map: null })).features).toEqual([]);
   });
 });

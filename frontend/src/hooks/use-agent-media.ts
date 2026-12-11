@@ -2,14 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { demoTtsUrl, uploadDemoAudio } from "@/lib/api";
 import type { DemoState } from "@/lib/types";
 
-function speakInBrowser(text: string) {
+function speakInBrowser(text: string, setPlaying: (v: boolean) => void) {
   if (typeof window === "undefined" || !window.speechSynthesis || !text.trim()) return;
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text.trim());
   u.rate = 1.02;
+  u.onstart = () => setPlaying(true);
+  u.onend = () => setPlaying(false);
+  u.onerror = () => setPlaying(false);
   window.speechSynthesis.speak(u);
 }
 
+/** Plays MetaMate's server voice (or reads its last line in the browser). `playing` is true while audio is audible. */
 export function useAgentVoice(
   token: string,
   agent: DemoState["agent"] | undefined,
@@ -17,6 +21,9 @@ export function useAgentVoice(
   caption?: string | null,
 ) {
   const last = useRef<string | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+
   useEffect(() => {
     if (!enabled) return;
     const spoken = agent?.lastSpoken || caption || "";
@@ -24,19 +31,43 @@ export function useAgentVoice(
     if (!key || key === last.current) return;
     last.current = key;
     if (token && agent?.ttsId) {
-      const audio = new Audio(demoTtsUrl(token, agent.ttsId));
-      const play = audio.play();
-      void play.catch(() => speakInBrowser(spoken));
-      return () => {
-        audio.pause();
+      // A new clip replaces the one playing; unrelated state updates must not cut it off.
+      audio.current?.pause();
+      const clip = new Audio(demoTtsUrl(token, agent.ttsId));
+      audio.current = clip;
+      const done = () => {
+        if (audio.current === clip) setPlaying(false);
       };
+      clip.onplay = () => setPlaying(true);
+      clip.onended = done;
+      clip.onerror = done;
+      void clip.play().catch(() => {
+        done();
+        speakInBrowser(spoken, setPlaying);
+      });
+      return;
     }
     if (agent?.tts && agent.speaking) return;
-    if (spoken) speakInBrowser(spoken);
-    return () => {
+    if (spoken) speakInBrowser(spoken, setPlaying);
+  }, [agent?.lastSpoken, agent?.ttsId, agent?.tts, agent?.speaking, caption, enabled, token]);
+
+  // Silence everything when the voice is switched off or the page closes.
+  useEffect(() => {
+    if (enabled) return;
+    audio.current?.pause();
+    audio.current = null;
+    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    setPlaying(false);
+  }, [enabled]);
+  useEffect(
+    () => () => {
+      audio.current?.pause();
       if (typeof window !== "undefined") window.speechSynthesis?.cancel();
-    };
-  }, [agent?.lastSpoken, agent?.ttsId, caption, enabled, token]);
+    },
+    [],
+  );
+
+  return { playing };
 }
 
 export function useDemoMic(token: string, onState: (s: DemoState) => void, enabled: boolean) {
@@ -63,7 +94,9 @@ export function useDemoMic(token: string, onState: (s: DemoState) => void, enabl
       stream.getTracks().forEach((t) => t.stop());
       const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
       if (blob.size > 800) {
-        void uploadDemoAudio(token, blob).then(onState).catch(() => undefined);
+        void uploadDemoAudio(token, blob)
+          .then(onState)
+          .catch(() => undefined);
       }
     };
     rec.current = recorder;

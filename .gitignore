@@ -42,3 +42,9 @@ dist-ssr
 # Local agent POCs and Python venvs — the Nest runtime lives in backend/
 /agents/
 **/.venv/
+
+# Audio produced by voice/ test scripts
+voice/*.wav
+
+# Neon CLI project link
+.neon

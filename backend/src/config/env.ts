@@ -26,6 +26,8 @@ export const envSchema = z.object({
   PGUSER: z.string().min(1),
   PGPASSWORD: z.string().min(1, 'PGPASSWORD is empty in backend/.env'),
   PGDATABASE: z.string().min(1),
+  // require: encrypted connection (hosted Postgres such as Neon); disable: plain local Postgres
+  PGSSLMODE: z.enum(['disable', 'require']).default('disable'),
 
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   JWT_EXPIRES_IN_HOURS: z.coerce.number().positive().default(12),

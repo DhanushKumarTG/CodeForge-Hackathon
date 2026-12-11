@@ -38,6 +38,7 @@ import {
   Room,
   RoomEvent,
   Track,
+  type Participant,
   type RemoteAudioTrack,
   type RemoteVideoTrack,
 } from "livekit-client";
@@ -245,6 +246,8 @@ interface MeetingPerson {
   /** MetaMate: the AI presenter, listed like any other participant. */
   ai?: boolean;
 }
+
+const displayName = (p: Participant) => (p.isAgent ? "MetaMate (AI)" : p.name || p.identity);
 
 function safeHttpUrl(value: string | undefined) {
   if (!value) return null;
@@ -845,7 +848,7 @@ function ConnectedMeeting({
       setPeople(
         [local, ...activeRoom.remoteParticipants.values()].map((participant) => ({
           id: participant.sid || participant.identity,
-          name: participant.name || participant.identity,
+          name: displayName(participant),
           isLocal: participant === local,
         })),
       );
@@ -859,7 +862,7 @@ function ConnectedMeeting({
           {
             id,
             participantId: participant.sid,
-            name: participant.name || participant.identity,
+            name: displayName(participant),
             track: track as RemoteVideoTrack,
           },
         ]);

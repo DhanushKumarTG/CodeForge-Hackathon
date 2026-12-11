@@ -1,0 +1,31 @@
+{
+  "name": "@metamate/voice",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MetaMate speech-to-text, text-to-speech (Deepgram) and language model (NVIDIA Nemotron) for a LiveKit Agents (Node) worker.",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "agent": "node --env-file-if-exists=.env.local src/agent.ts dev",
+    "agent:start": "node --env-file-if-exists=.env.local src/agent.ts start",
+    "chat": "node --env-file-if-exists=.env.local scripts/chat.ts",
+    "listen": "node --env-file-if-exists=.env.local scripts/listen.ts",
+    "speak": "node --env-file-if-exists=.env.local scripts/speak.ts",
+    "transcribe": "node --env-file-if-exists=.env.local scripts/transcribe.ts",
+    "test": "node --test src/",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@livekit/agents": "^1.11.1",
+    "@livekit/agents-plugin-deepgram": "^1.11.1",
+    "@livekit/agents-plugin-openai": "^1.11.1",
+    "@livekit/rtc-node": "^1.2.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}

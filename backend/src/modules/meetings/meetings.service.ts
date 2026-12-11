@@ -15,11 +15,25 @@ import { returned } from '../../common/db';
 import { AuthUser } from '../../common/decorators';
 import { browserOriginHost, productAllowsOrigin } from '../../common/origin';
 import { AppConfig } from '../../config/app-config.service';
+import type { ProductMap } from '../../database/entities';
 
 type Row = Record<string, any>;
 
 const hashToken = (token: string) =>
   createHash('sha256').update(token).digest('hex');
+
+/** What the voice agent needs about the product, kept small: room metadata has a size limit. */
+export const roomMetadata = (product: Row) => {
+  const map = (product.product_map ?? {}) as ProductMap;
+  return JSON.stringify({
+    product: product.name,
+    url: product.url,
+    features: (map.features ?? []).slice(0, 30).map(({ name, purpose }) => ({ name, purpose })),
+    workflows: (map.workflows ?? []).slice(0, 10),
+    vocabulary: map.vocabulary ?? [],
+    avoid: map.avoid ?? [],
+  });
+};
 
 @Injectable()
 export class MeetingsService {
@@ -59,7 +73,7 @@ export class MeetingsService {
 
   private async product(entityId: string, productId: string): Promise<Row> {
     const rows: Row[] = await this.ds.query(
-      'select id, name from products where id = $1 and entity_id = $2',
+      'select id, name, url, product_map from products where id = $1 and entity_id = $2',
       [productId, entityId],
     );
     if (!rows[0]) throw new NotFoundException('Project not found');
@@ -112,7 +126,7 @@ export class MeetingsService {
       throw new ForbiddenException('A valid website origin is required');
 
     const rows: Row[] = await this.ds.query(
-      'select id, name, url, entity_id, allowed_domains from products where id = $1',
+      'select id, name, url, product_map, entity_id, allowed_domains from products where id = $1',
       [productId],
     );
     const product = rows[0];
@@ -153,6 +167,8 @@ export class MeetingsService {
         emptyTimeout: 300,
         departureTimeout: 30,
         maxParticipants: 20,
+        // The MetaMate voice agent (voice/src/agent.ts) reads this to know the product.
+        metadata: roomMetadata(product),
       });
     } catch {
       throw new ServiceUnavailableException(
