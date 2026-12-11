@@ -10,6 +10,7 @@ import type { DemoState, HandoffDetail } from "@/lib/types";
 export type MeetingAgentState = Pick<DemoState, "events" | "screen" | "agent"> & {
   call: Pick<DemoState["call"], "status">;
   product: Pick<DemoState["product"], "name" | "remote">;
+  handoff?: DemoState["handoff"];
 };
 
 export interface MeetingAgent {

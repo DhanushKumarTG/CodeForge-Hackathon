@@ -249,7 +249,7 @@ export class CalendarBusyBlock {
   @PrimaryGeneratedColumn('increment', { type: 'bigint' }) id: string;
   @Index() @Column() userId: string;
   @Index() @Column() entityId: string;
-  @Column() provider: 'google' | 'microsoft';
+  @Column() provider: 'google' | 'microsoft' | 'scheduled';
   @Column({ type: 'timestamptz' }) startsAt: Date;
   @Column({ type: 'timestamptz' }) endsAt: Date;
   @Column({ type: 'timestamptz' }) fetchedAt: Date;

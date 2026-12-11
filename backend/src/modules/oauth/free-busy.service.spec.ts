@@ -172,4 +172,40 @@ describe('FreeBusyService', () => {
     const freeSvc = makeService({ queries: () => [] }).svc;
     expect(await freeSvc.isFree(user, new Date('2026-12-10T05:00:00Z'), new Date('2026-12-10T05:30:00Z'))).toBe(true);
   });
+
+  it('syncCandidatesIfStale only syncs candidates with missing or stale calendar sync', async () => {
+    const fresh = new Date(Date.now() - 60_000).toISOString();
+    const stale = new Date(Date.now() - 10 * 60_000).toISOString();
+    const { svc, oauth } = makeService({
+      queries: (sql) => {
+        if (sql.includes('from oauth_connections')) {
+          return [
+            { user_id: 'u-fresh', calendar_synced_at: fresh },
+            { user_id: 'u-stale', calendar_synced_at: stale },
+            { user_id: 'u-never', calendar_synced_at: null },
+          ];
+        }
+        return [];
+      },
+    });
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ calendars: { primary: { busy: [] } } }),
+    })) as unknown as typeof fetch;
+
+    await svc.syncCandidatesIfStale(['u-fresh', 'u-stale', 'u-never', 'u-stale'], 'entity-1');
+    expect(oauth.getAccessToken).toHaveBeenCalledTimes(2);
+    expect(oauth.getAccessToken).toHaveBeenCalledWith({ id: 'u-stale', entityId: 'entity-1' }, 'google', 'calendar');
+    expect(oauth.getAccessToken).toHaveBeenCalledWith({ id: 'u-never', entityId: 'entity-1' }, 'google', 'calendar');
+  });
+
+  it('blockSlot inserts a scheduled busy block for the slot duration', async () => {
+    const { svc, ds } = makeService();
+    const start = new Date('2026-12-10T05:00:00.000Z');
+    await svc.blockSlot('user-1', 'entity-1', start, 30);
+    expect(ds.query).toHaveBeenCalledWith(
+      expect.stringContaining("'scheduled'"),
+      ['user-1', 'entity-1', start, new Date('2026-12-10T05:30:00.000Z')],
+    );
+  });
 });

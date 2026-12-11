@@ -44,7 +44,7 @@ export class FreeBusyService {
   ) {}
 
   /** Fetch from Google and replace this user's cached windows for the requested range. */
-  async sync(user: AuthUser, from: Date, to: Date): Promise<boolean> {
+  async sync(user: Pick<AuthUser, 'id' | 'entityId'>, from: Date, to: Date): Promise<boolean> {
     const token = await this.oauth.getAccessToken(user, 'google', 'calendar');
     if (!token) return false;
 
@@ -109,8 +109,35 @@ export class FreeBusyService {
     return true;
   }
 
+  /**
+   * Refresh Google Calendar free/busy for any of `userIds` whose cache is missing or stale.
+   * Safe on the handoff path: skips users without a Google calendar connection and never throws.
+   */
+  async syncCandidatesIfStale(userIds: string[], entityId: string): Promise<void> {
+    const unique = [...new Set(userIds)].filter(Boolean);
+    if (!unique.length) return;
+    const stale: Row[] = await this.ds.query(
+      `select user_id, calendar_synced_at from oauth_connections
+       where user_id = any($1) and entity_id = $2 and provider = 'google' and purpose = 'calendar'`,
+      [unique, entityId],
+    );
+    const now = new Date();
+    const to = new Date(now.getTime() + WINDOW_DAYS * 86400000);
+    const due = stale.filter(
+      (r) => !r.calendar_synced_at || now.getTime() - new Date(r.calendar_synced_at).getTime() > CACHE_TTL_MS,
+    );
+    await Promise.all(
+      due.map((r) =>
+        this.sync({ id: r.user_id as string, entityId }, now, to).catch((err) => {
+          this.log.warn(`Candidate calendar sync failed for ${r.user_id}: ${err instanceof Error ? err.message : String(err)}`);
+          return false;
+        }),
+      ),
+    );
+  }
+
   /** Cached busy intervals for a user in a window. Returns [] if not connected. */
-  async getBusy(user: AuthUser, from: Date, to: Date): Promise<BusyInterval[]> {
+  async getBusy(user: Pick<AuthUser, 'id'>, from: Date, to: Date): Promise<BusyInterval[]> {
     const rows: Row[] = await this.ds.query(
       `select starts_at, ends_at from calendar_busy_blocks
        where user_id = $1 and starts_at < $2 and ends_at > $3 order by starts_at`,
@@ -127,6 +154,16 @@ export class FreeBusyService {
       [user.id, end, start],
     );
     return rows.length === 0;
+  }
+
+  /** Blocks a user's calendar locally for a scheduled handoff/follow-up slot. */
+  async blockSlot(userId: string, entityId: string, start: Date, durationMinutes = SLOT_MINUTES): Promise<void> {
+    const end = new Date(start.getTime() + durationMinutes * 60000);
+    await this.ds.query(
+      `insert into calendar_busy_blocks (user_id, entity_id, provider, starts_at, ends_at)
+       values ($1, $2, 'scheduled', $3, $4)`,
+      [userId, entityId, start, end],
+    );
   }
 
   /**

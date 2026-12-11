@@ -14,6 +14,7 @@ import {
   Divider,
   Drawer,
   IconButton,
+  LinearProgress,
   Stack,
   TextField,
   Tooltip,
@@ -47,6 +48,7 @@ import {
 } from "livekit-client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { dateTime } from "@/lib/format";
 import {
   AgentChat,
   useHandoffAgent,
@@ -1366,6 +1368,38 @@ function ConnectedMeeting({
       {error && (
         <Alert severity="warning" sx={{ flexShrink: 0 }}>
           {error}
+        </Alert>
+      )}
+
+      {agent.state?.handoff?.status === "invited" && (
+        <Alert severity="info" sx={{ flexShrink: 0 }}>
+          MetaMate is calling <b>{agent.state.handoff.name ?? "a teammate"}</b>
+          {agent.state.handoff.role ? ` (${agent.state.handoff.role})` : ""} to join.{" "}
+          {agent.state.handoff.secondsLeft !== null
+            ? `Waiting up to ${agent.state.handoff.secondsLeft}s.`
+            : ""}
+          <LinearProgress sx={{ mt: 1 }} />
+        </Alert>
+      )}
+      {agent.state?.handoff?.status === "joined" && (
+        <Alert severity="success" sx={{ flexShrink: 0 }}>
+          <b>{agent.state.handoff.name ?? "A teammate"}</b>
+          {agent.state.handoff.role ? ` (${agent.state.handoff.role})` : ""} joined the call.
+        </Alert>
+      )}
+      {agent.state?.handoff?.status === "booked" && (
+        <Alert severity="info" sx={{ flexShrink: 0 }}>
+          Follow-up scheduled
+          {agent.state.handoff.name ? (
+            <>
+              {" "}
+              with <b>{agent.state.handoff.name}</b>
+            </>
+          ) : (
+            ""
+          )}
+          {agent.state.handoff.role ? ` (${agent.state.handoff.role})` : ""}:{" "}
+          {dateTime(agent.state.handoff.slot)}.
         </Alert>
       )}
 

@@ -17,7 +17,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { dateOnly, TIMEZONES } from "@/lib/format";
+import { ago, dateOnly, dateTime, TIMEZONES } from "@/lib/format";
 import type { Entity, Plan } from "@/lib/types";
 import { ErrorState, PageHeader, PageLoading, Section, useToast } from "@/components/app/ui";
 import { CalendarConnectButton } from "@/components/app/OAuthButtons";
@@ -31,6 +31,14 @@ interface OAuthConnection {
   expiresAt: string | null;
   error: string | null;
   connectedAt: string;
+}
+
+interface CalendarAvailability {
+  source: "google" | "none";
+  connected: boolean;
+  syncedAt: string | null;
+  busy: { start: string; end: string }[];
+  free: { start: string; end: string }[];
 }
 
 export const Route = createFileRoute("/_mm/app/company")({
@@ -78,6 +86,23 @@ function CompanyPage() {
     queryFn: () => api.get<OAuthConnection[]>("/oauth/connections"),
   });
   const googleCalendar = connections.data?.find((c) => c.provider === "google" && c.purpose === "calendar");
+  const availability = useQuery({
+    queryKey: ["calendar-availability"],
+    queryFn: () => api.get<CalendarAvailability>("/oauth/calendar/availability"),
+    enabled: Boolean(googleCalendar),
+  });
+  const syncCalendar = useMutation({
+    mutationFn: () => api.post<{ synced: boolean }>("/oauth/calendar/sync"),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["calendar-availability"] });
+      qc.invalidateQueries({ queryKey: ["oauth-connections"] });
+      toast(
+        res.synced ? "Google Calendar availability synced" : "Could not sync Google Calendar",
+        res.synced ? "success" : "error",
+      );
+    },
+    onError: (e) => toast(e instanceof ApiError ? e.message : "Could not sync Google Calendar", "error"),
+  });
   const [f, setF] = useState({
     name: "",
     website: "",
@@ -270,18 +295,84 @@ function CompanyPage() {
           >
             <Stack spacing={1.5}>
               {googleCalendar ? (
-                <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap" useFlexGap>
-                  <Chip size="small" color="success" label="Google Calendar connected" />
-                  <Typography variant="body2" color="text.secondary">
-                    {googleCalendar.email}
-                  </Typography>
-                  {googleCalendar.error && (
-                    <Typography variant="caption" color="error">
-                      {googleCalendar.error}
+                <>
+                  <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap" useFlexGap>
+                    <Chip size="small" color="success" label="Google Calendar connected" />
+                    <Typography variant="body2" color="text.secondary">
+                      {googleCalendar.email}
                     </Typography>
-                  )}
-                  <CalendarConnectButton connected />
-                </Stack>
+                    {googleCalendar.error && (
+                      <Typography variant="caption" color="error">
+                        {googleCalendar.error}
+                      </Typography>
+                    )}
+                    <CalendarConnectButton connected />
+                    <Button
+                      variant="outlined"
+                      size="small"
+                      disabled={syncCalendar.isPending || availability.isFetching}
+                      onClick={() => syncCalendar.mutate()}
+                    >
+                      {syncCalendar.isPending ? "Syncing..." : "Check availability"}
+                    </Button>
+                  </Stack>
+                  {availability.isLoading ? (
+                    <Typography variant="body2" color="text.secondary">
+                      Checking Google Calendar availability...
+                    </Typography>
+                  ) : availability.isError ? (
+                    <Typography variant="caption" color="error">
+                      Could not load calendar availability.
+                    </Typography>
+                  ) : availability.data ? (
+                    <Box
+                      sx={{
+                        p: 1.5,
+                        borderRadius: 1,
+                        bgcolor: theme.palette.mode === "dark" ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)",
+                        border: `1px solid ${theme.palette.divider}`,
+                      }}
+                    >
+                      <Stack spacing={1}>
+                        <Typography variant="caption" color="text.secondary">
+                          Last synced: {ago(availability.data.syncedAt)} · {availability.data.busy.length} busy block(s) · {availability.data.free.length} open 30-min slot(s) in the next 7 days
+                        </Typography>
+                        {availability.data.busy.length > 0 && (
+                          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
+                            <Typography variant="caption" fontWeight={600}>
+                              Busy:
+                            </Typography>
+                            {availability.data.busy.slice(0, 4).map((b) => (
+                              <Chip
+                                key={b.start}
+                                size="small"
+                                variant="outlined"
+                                color="warning"
+                                label={`${dateTime(b.start)} – ${dateTime(b.end)}`}
+                              />
+                            ))}
+                          </Stack>
+                        )}
+                        {availability.data.free.length > 0 && (
+                          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
+                            <Typography variant="caption" fontWeight={600}>
+                              Next free slots:
+                            </Typography>
+                            {availability.data.free.slice(0, 4).map((s) => (
+                              <Chip
+                                key={s.start}
+                                size="small"
+                                variant="outlined"
+                                color="success"
+                                label={`${dateTime(s.start)} – ${dateTime(s.end)}`}
+                              />
+                            ))}
+                          </Stack>
+                        )}
+                      </Stack>
+                    </Box>
+                  ) : null}
+                </>
               ) : (
                 <CalendarConnectButton connected={false} />
               )}

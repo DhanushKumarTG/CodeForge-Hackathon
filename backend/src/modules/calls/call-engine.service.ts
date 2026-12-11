@@ -16,7 +16,8 @@ import { AgentRuntimeService } from '../agent/runtime.service';
 import { RemoteView } from './remote-view.service';
 import { StreamableFile } from '@nestjs/common';
 import { screensForMap } from '../products/screens';
-import { Candidate, nextSlot, selectCandidates } from '../handoffs/selection';
+import { Candidate, nextSlot, selectCandidates, selectFallbackOwner } from '../handoffs/selection';
+import { FreeBusyService } from '../oauth/free-busy.service';
 import { DEMO_SCREENS } from '../products/sample-map';
 import { InsightsService } from './insights.service';
 import { EventLike, buildReport, screenLabel, summarise } from './report';
@@ -73,6 +74,7 @@ export class CallEngine {
     private readonly remote: RemoteView,
     private readonly runtime: AgentRuntimeService,
     private readonly insights: InsightsService,
+    private readonly freeBusy: FreeBusyService,
   ) {}
 
   // ---------------------------------------------------------------- loading
@@ -637,9 +639,13 @@ export class CallEngine {
     const exclude = new Set<string>(tried.map((t) => t.user_id));
     const attempt = tried.length + 1;
     const roleIds = rule ? ([rule.role_id, rule.backup_role_id].filter(Boolean) as string[]) : [];
-    const all = await this.candidates(c.entity_id, roleIds);
+    const pre = await this.candidates(c.entity_id, roleIds);
+    const checkIds = pre.filter((x) => x.status === 'active' && !exclude.has(x.userId)).map((x) => x.userId);
+    await this.freeBusy.syncCandidatesIfStale(checkIds, c.entity_id);
+    const all = checkIds.length ? await this.candidates(c.entity_id, roleIds) : pre;
+    const now = new Date();
     const picked = rule
-      ? selectCandidates({ candidates: all, roleId: rule.role_id, backupRoleId: rule.backup_role_id, exclude, now: new Date(), respectWorkingHours: this.cfg.get('HANDOFF_RESPECT_WORKING_HOURS') })[0]
+      ? selectCandidates({ candidates: all, roleId: rule.role_id, backupRoleId: rule.backup_role_id, exclude, now, respectWorkingHours: this.cfg.get('HANDOFF_RESPECT_WORKING_HOURS') })[0]
       : undefined;
     const brief = await this.buildBrief(c, topic, events);
 
@@ -654,14 +660,18 @@ export class CallEngine {
       return;
     }
 
-    // Nobody can join right now: book the next slot with the owner of the topic.
-    const owner = [...all].filter((x) => x.status === 'active').sort((a, b) => (a.roleId === rule?.role_id ? 0 : 1) - (b.roleId === rule?.role_id ? 0 : 1) || a.priority - b.priority)[0];
-    const slot = nextSlot(new Date(), owner?.timezone ?? c.e_tz, owner?.workStart ?? c.e_ws, owner?.workEnd ?? c.e_we, 60);
+    // Nobody can join right now: book the next slot with the first-priority user of the primary role right after any current/next busy block ends.
+    const owner = selectFallbackOwner(all, rule?.role_id);
+    const ownerBusy = owner ? await this.freeBusy.getBusy({ id: owner.userId }, now, new Date(now.getTime() + 14 * 86400000)) : [];
+    const slot = nextSlot(now, owner?.timezone ?? c.e_tz, owner?.workStart ?? c.e_ws, owner?.workEnd ?? c.e_we, 0, ownerBusy);
     const roleName = owner ? await this.roleName(owner.roleId) : null;
     await this.ds.query(
       `insert into handoffs (call_id, entity_id, topic, role_id, user_id, status, attempt, brief, booked_slot) values ($1,$2,$3,$4,$5,'booked',$6,$7,$8)`,
       [c.id, c.entity_id, topic, owner?.roleId ?? rule?.role_id ?? null, owner?.userId ?? null, attempt, JSON.stringify(brief), slot],
     );
+    if (owner) {
+      await this.freeBusy.blockSlot(owner.userId, c.entity_id, slot);
+    }
     const when = this.fmtSlot(slot, owner?.timezone ?? c.e_tz);
     await this.add(c, 'handoff', owner ? `Booked ${when} with ${owner.fullName} (${roleName})` : `Booked a follow-up for ${when}`, {
       topic,

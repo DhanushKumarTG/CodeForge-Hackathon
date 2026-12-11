@@ -179,7 +179,7 @@ export class OAuthService {
 
   /** Decrypted access token for internal use (calendar free/busy). Refreshes when expired. */
   async getAccessToken(
-    user: AuthUser,
+    user: Pick<AuthUser, 'id'>,
     providerId: OAuthProviderId,
     purpose: OAuthPurpose,
   ): Promise<string | null> {

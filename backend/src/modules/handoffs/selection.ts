@@ -52,13 +52,60 @@ export function selectCandidates(input: SelectionInput): Candidate[] {
   return [...primary, ...backup].filter((c) => (seen.has(c.userId) ? false : (seen.add(c.userId), true)));
 }
 
-/** Next top-of-hour slot that falls on a weekday inside working hours, at least `leadMinutes` away. */
-export function nextSlot(now: Date, timeZone: string, workStart: string, workEnd: string, leadMinutes: number): Date {
-  const step = 30 * 60 * 1000;
-  let t = new Date(Math.ceil((now.getTime() + leadMinutes * 60 * 1000) / step) * step);
-  for (let i = 0; i < 24 * 14 * 2; i++) {
-    if (isWithinWorkingHours(t, timeZone, workStart, workEnd)) return t;
-    t = new Date(t.getTime() + step);
+/**
+ * When no candidate is available right now, pick the first-priority active user in the primary role
+ * (falling back to the backup role only if the primary role has no active users) to schedule with.
+ */
+export function selectFallbackOwner(candidates: Candidate[], roleId: string | null | undefined): Candidate | undefined {
+  return [...candidates]
+    .filter((x) => x.status === 'active')
+    .sort(
+      (a, b) =>
+        (a.roleId === roleId ? 0 : 1) - (b.roleId === roleId ? 0 : 1) ||
+        a.priority - b.priority ||
+        a.fullName.localeCompare(b.fullName),
+    )[0];
+}
+
+/**
+ * Next available slot inside working hours, at least `leadMinutes` after `now` (or `leadMinutes`
+ * after the end of any overlapping/imminent Google Calendar meeting, chaining if another meeting
+ * is scheduled within the slot window).
+ */
+export function nextSlot(
+  now: Date,
+  timeZone: string,
+  workStart: string,
+  workEnd: string,
+  leadMinutes: number,
+  busy: { start: string; end: string }[] = [],
+  slotMinutes = 30,
+): Date {
+  const stepMs = 15 * 60 * 1000;
+  const leadMs = leadMinutes * 60 * 1000;
+  const slotMs = slotMinutes * 60 * 1000;
+  const blocks = busy
+    .map((b) => ({ s: Date.parse(b.start), e: Date.parse(b.end) }))
+    .filter((b) => !isNaN(b.s) && !isNaN(b.e) && b.e > b.s)
+    .sort((a, b) => a.s - b.s);
+
+  const nowMs = now.getTime();
+  // If currently in a meeting (or one starts within leadMs), start searching leadMs after it ends.
+  const current = blocks.find((b) => b.s <= nowMs && nowMs < b.e);
+  let t = current ? current.e + leadMs : nowMs + leadMs;
+
+  for (let i = 0; i < 24 * 14 * 4; i++) {
+    const candidate = new Date(t);
+    if (!isWithinWorkingHours(candidate, timeZone, workStart, workEnd)) {
+      t += stepMs;
+      continue;
+    }
+    const blocking = blocks.find((b) => b.s < t + slotMs && b.e > t);
+    if (blocking) {
+      t = Math.max(t + stepMs, blocking.e + leadMs);
+      continue;
+    }
+    return candidate;
   }
-  return t;
+  return new Date(t);
 }

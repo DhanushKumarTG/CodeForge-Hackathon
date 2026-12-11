@@ -374,7 +374,8 @@ function Room({ s, elapsed, busy, onSend, onEnd, ending, setEnding, endPending, 
       )}
       {h?.status === "booked" && (
         <Alert severity="info" sx={{ mx: { xs: 1.5, md: 3 }, mt: 1.5 }}>
-          Follow-up booked{h.name ? ` with ${h.name}` : ""}: {dateTime(h.slot)}.
+          Follow-up booked{h.name ? ` with ${h.name}` : ""}
+          {h.role ? ` (${h.role})` : ""}: {dateTime(h.slot)}.
         </Alert>
       )}
 
