@@ -183,6 +183,28 @@ export interface Report {
     label: string;
   }[];
 }
+/** The post-call report. Every item carries the second of the call it comes from. */
+export interface Insights {
+  summary: string[];
+  interestScore: { value: number; reason: string; evidence: number[] };
+  questions: {
+    atSec: number;
+    text: string;
+    topic: string | null;
+    answeredBy: "agent" | "human" | "unanswered";
+  }[];
+  confusionPoints: { atSec: number; screen: string | null; note: string }[];
+  objections: { atSec: number; text: string; severity: "low" | "medium" | "high" }[];
+  featureRequests: { atSec: number; feature: string; note: string }[];
+  handoffs: { atSec: number; reason: string; who: string | null }[];
+  productActions: { action: string; why: string; evidence: number[] }[];
+  followUpEmail: { subject: string; body: string };
+  by: "model" | "rules";
+  model?: string;
+  generatedAt: string;
+  note?: string;
+}
+
 export interface CallDetail {
   call: {
     id: string;
@@ -201,6 +223,8 @@ export interface CallDetail {
     isSample: boolean;
   };
   report: Report;
+  /** Written by the Insights agent after the call ends. Null until it is ready. */
+  insights: Insights | null;
   handoffs: {
     id: string;
     topic: string;

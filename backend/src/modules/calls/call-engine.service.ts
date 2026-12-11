@@ -18,6 +18,7 @@ import { StreamableFile } from '@nestjs/common';
 import { screensForMap } from '../products/screens';
 import { Candidate, nextSlot, selectCandidates } from '../handoffs/selection';
 import { DEMO_SCREENS } from '../products/sample-map';
+import { InsightsService } from './insights.service';
 import { EventLike, buildReport, screenLabel, summarise } from './report';
 
 type Row = Record<string, any>;
@@ -71,6 +72,7 @@ export class CallEngine {
     private readonly agent: AgentService,
     private readonly remote: RemoteView,
     private readonly runtime: AgentRuntimeService,
+    private readonly insights: InsightsService,
   ) {}
 
   // ---------------------------------------------------------------- loading
@@ -514,6 +516,8 @@ export class CallEngine {
       [c.id, duration, summary, nextStep, owner?.user_id ?? null, rating ?? null],
     );
     await this.saveFeedback(c.id, feedback);
+    // The Insights agent reads the finished call and saves its report, so it is ready when the team opens the call.
+    this.insights.generateInBackground(c.id);
     return this.state(token);
   }
 

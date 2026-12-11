@@ -1,9 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { AuthUser } from '../../common/decorators';
 import { TOPIC_LABELS, Topic } from '../../common/permissions';
+import { InsightsService } from './insights.service';
 import { buildReport } from './report';
 
 type Row = Record<string, any>;
@@ -19,7 +20,17 @@ export type ListCallsQuery = z.infer<typeof listCallsSchema>;
 /** Read side of calls for the admin dashboard, call list and call report. */
 @Injectable()
 export class CallsService {
-  constructor(@InjectDataSource() private readonly ds: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly ds: DataSource,
+    private readonly insights: InsightsService,
+  ) {}
+
+  /** (Re)writes the Insights report for an ended call the caller is allowed to see. */
+  async writeInsights(me: AuthUser, id: string) {
+    const detail = await this.get(me, id);
+    if (detail.call.status !== 'ended') throw new ConflictException('The report is written when the call ends');
+    return this.insights.generate(id);
+  }
 
   private scope(me: AuthUser, params: unknown[]): string {
     if (me.permissions.includes('calls.read_all')) return '';
@@ -171,6 +182,7 @@ export class CallsService {
         isSample: c.is_sample as boolean,
         feedback,
       },
+      insights: (c.insights as unknown) ?? null,
       report,
       handoffs: handoffs.map((h) => ({
         id: h.id as string,
