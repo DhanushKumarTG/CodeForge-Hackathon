@@ -9,7 +9,7 @@ import { AuthUser } from '../../common/decorators';
 import { TOPIC_LABELS, Topic } from '../../common/permissions';
 import { AuditService } from '../audit/audit.service';
 import { decryptSecret } from '../../common/crypto';
-import { ChatTurn, isNo, isYes } from '../agent/agent-brain';
+import { ChatTurn, agentPromisedImmediateInvite, handoffTopicFromText, isNo, isYes, wantsTeammateNow } from '../agent/agent-brain';
 import { AgentService } from '../agent/agent.service';
 import { fastCommand } from '../agent/fast-command';
 import { AgentRuntimeService } from '../agent/runtime.service';
@@ -424,6 +424,20 @@ export class CallEngine {
     if (active?.status === 'joined') return this.state(token);
 
     const pending = this.pendingOffer(events);
+    const directTopic = handoffTopicFromText(text);
+    if (
+      c.mode === 'team' &&
+      active?.status !== 'joined' &&
+      !active &&
+      directTopic &&
+      wantsTeammateNow(text, !!pending)
+    ) {
+      if (pending) {
+        await this.add(c, 'handoff', 'Offer answered', { meta: { stage: 'offer_closed', topic: pending } });
+      }
+      await this.beginHandoff(c, pending ?? directTopic);
+      return this.state(token);
+    }
     if (pending) {
       await this.add(c, 'handoff', 'Offer answered', { meta: { stage: 'offer_closed', topic: pending } });
       if (isYes(text)) {
@@ -499,7 +513,12 @@ export class CallEngine {
     const spoken = replies.filter(Boolean).join(' ');
     if (spoken) void this.runtime.announce(c.id, spoken).catch(() => undefined);
     if (canOffer && out.offer) {
-      await this.add(c, 'handoff', `Offered to bring in ${roleNames[out.offer.topic] ?? 'a teammate'}`, { topic: out.offer.topic, meta: { stage: 'offered', topic: out.offer.topic } });
+      const startNow = wantsTeammateNow(text, true) || agentPromisedImmediateInvite(spoken);
+      if (startNow) {
+        await this.beginHandoff(c, out.offer.topic);
+      } else {
+        await this.add(c, 'handoff', `Offered to bring in ${roleNames[out.offer.topic] ?? 'a teammate'}`, { topic: out.offer.topic, meta: { stage: 'offered', topic: out.offer.topic } });
+      }
     }
     return this.state(token);
   }

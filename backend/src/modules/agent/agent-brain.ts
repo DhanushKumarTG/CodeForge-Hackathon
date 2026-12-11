@@ -95,6 +95,36 @@ export function isNo(text: string): boolean {
   return NO.test(text.trim());
 }
 
+const HUMAN_WANT = /\b(human|real person|someone from|teammate|team ?mate|representative|sales ?rep|salesperson|sales person|account (exec|manager)|ae\b)\b/i;
+const HUMAN_ACTION = /\b(add|bring|invite|connect|get|call|forward|loop in|pull in|need|want|talk to|speak to)\b/i;
+
+/** Maps a direct "bring in a person" request to a routing topic. */
+export function handoffTopicFromText(text: string): Topic | null {
+  const direct = guessTopic(text);
+  if (direct) return direct;
+  if (/\b(sales|pricing|quote|cost)\b/i.test(text)) return 'pricing';
+  if (HUMAN_WANT.test(text) || (HUMAN_ACTION.test(text) && /\b(team|person|human|sales)\b/i.test(text))) {
+    return 'pricing';
+  }
+  return null;
+}
+
+/** Prospect agreed to a teammate, or asked to add one outright (not only a bare "yes"). */
+export function wantsTeammateNow(text: string, pendingOffer: boolean): boolean {
+  const t = text.trim();
+  if (isYes(t) || isNo(t)) return isYes(t);
+  if (pendingOffer && /\b(add|bring|invite|please|do it|go ahead|yes)\b/i.test(t)) return true;
+  if (HUMAN_ACTION.test(t) && (HUMAN_WANT.test(t) || /\b(sales|human|person|rep|teammate)\b/i.test(t))) return true;
+  return false;
+}
+
+/** The model said it is inviting or forwarding now, not merely offering to do so later. */
+export function agentPromisedImmediateInvite(text: string): boolean {
+  return /\b(i'?m|i am)\s+(inviting|forwarding|bringing|adding|connecting)\b/i.test(text)
+    || /\b(i'?ll|i will)\s+(invite|forward|bring|add|connect)\b/i.test(text)
+    || /\bforward(ing)?\s+(this|your|the)\s+request\b/i.test(text);
+}
+
 function tokenize(text: string): string[] {
   return text.toLowerCase().match(/[a-z0-9-]+/g) ?? [];
 }

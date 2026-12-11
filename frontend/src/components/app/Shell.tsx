@@ -46,6 +46,7 @@ import { DRAWER_WIDTH } from "@/theme/tokens";
 import { ThemePicker } from "./ThemePicker";
 import { ActorLegend, Logo, useToast } from "./ui";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
+import { useHandoffAlertSound } from "@/hooks/use-handoff-alert-sound";
 
 interface NavItem {
   to: string;
@@ -222,6 +223,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const wide = useMediaQuery(theme.breakpoints.up("md"));
   const [open, setOpen] = useState(false);
   const { me, can, signOut, refresh } = useAuth();
+  useHandoffAlertSound(can("handoff.respond"));
   const toast = useToast();
   const qc = useQueryClient();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
