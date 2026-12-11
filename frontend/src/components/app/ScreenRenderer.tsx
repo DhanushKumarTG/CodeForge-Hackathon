@@ -231,11 +231,14 @@ export function ScreenRenderer({
 export function RemoteImage({
   token,
   screen,
+  point = "",
   height,
   onBroken,
 }: {
   token: string;
   screen: string;
+  /** The control MetaMate is pointing at, drawn as a mouse pointer on the picture. */
+  point?: string;
   height: number | string;
   onBroken: () => void;
 }) {
@@ -249,7 +252,7 @@ export function RemoteImage({
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     const next = () => {
-      const url = `${BASE}/demo/${encodeURIComponent(token)}/frame?screen=${encodeURIComponent(screen)}&t=${Date.now()}`;
+      const url = `${BASE}/demo/${encodeURIComponent(token)}/frame?screen=${encodeURIComponent(screen)}${point ? `&point=${encodeURIComponent(point)}` : ""}&t=${Date.now()}`;
       const img = new Image();
       img.onload = () => {
         if (!alive) return;
@@ -270,7 +273,7 @@ export function RemoteImage({
       alive = false;
       clearTimeout(timer);
     };
-  }, [token, screen]);
+  }, [token, screen, point]);
   return src ? (
     <Box
       component="img"

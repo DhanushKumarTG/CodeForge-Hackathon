@@ -57,7 +57,7 @@ export class AgentService implements AgentBrain {
     });
     const debug = cfg.get('AGENT_DEBUG') ? (line: string) => this.logger.log(`[debug] ${line}`) : undefined;
     const fallbackModels = cfg.get('AGENT_FALLBACK_MODELS').split(',').map((m) => m.trim()).filter(Boolean);
-    this.llm = new LlmBrain(this.client, { model: this.model, fallbackModels, maxTokens: cfg.get('AGENT_MAX_TOKENS'), ...(debug ? { debug } : {}) });
+    this.llm = new LlmBrain(this.client, { model: this.model, fallbackModels, maxTokens: cfg.get('AGENT_MAX_TOKENS'), maxRounds: cfg.get('AGENT_MAX_ROUNDS'), temperature: cfg.get('AGENT_TEMPERATURE'), reasoningEffort: cfg.get('AGENT_REASONING_EFFORT'), ...(debug ? { debug } : {}) });
     this.logger.log(`OpenRouter agent ready (model ${this.model}${fallbackModels.length ? `, fallbacks ${fallbackModels.join(', ')}` : ''}).`);
   }
 

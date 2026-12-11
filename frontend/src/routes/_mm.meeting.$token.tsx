@@ -46,6 +46,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { AgentChat, useMeetingAgent, type MeetingAgent } from "@/components/app/call/MeetingAgent";
 import { useAgentVoice } from "@/hooks/use-agent-media";
+import { VOICE } from "@/lib/voice-config";
 import { fixNames, isEcho, useCallVoice } from "@/components/app/call/useCallVoice";
 import { RemoteImage } from "@/components/app/ScreenRenderer";
 import { ErrorState } from "@/components/app/ui";
@@ -438,19 +439,6 @@ function ParticipantGrid({
             ) : (
               <Box sx={{ height: "100%", display: "grid", placeItems: "center" }}>
                 <Box sx={{ position: "relative", display: "grid", placeItems: "center" }}>
-                  {speaking && (
-                    <Box
-                      sx={{
-                        ...PULSE,
-                        position: "absolute",
-                        inset: 0,
-                        borderRadius: "50%",
-                        border: 2,
-                        borderColor: person.ai ? "ai" : "primary.main",
-                        animation: "mmPulse 1.2s ease-out infinite",
-                      }}
-                    />
-                  )}
                   <Avatar
                     sx={{
                       width: 48,
@@ -706,6 +694,66 @@ function PersonStage({
   );
 }
 
+/** A short phrase that means "be quiet": "stop", "wait a second", "that's enough". */
+const isStopWord = (t: string) =>
+  t.trim().split(/\s+/).length <= 6 &&
+  /\b(stop|pause|quiet|silence|shut up|hold on|enough|wait|cancel)\b/i.test(t);
+
+/** True when the words heard appear in order inside MetaMate's own last line, so it is its voice, not a person. */
+const echoesLine = (heard: string, said: string | undefined) => {
+  const norm = (x: string) =>
+    x
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .split(/\s+/)
+      .filter(Boolean)
+      .join(" ");
+  const h = norm(heard);
+  return !!said && !!h && ` ${norm(said)} `.includes(` ${h} `);
+};
+
+/** Someone speaking over MetaMate: a real word or two that MetaMate did not just say itself. */
+const isInterruption = (heard: string, said: string | undefined) => {
+  if (echoesLine(heard, said)) return false;
+  // A cough or a noise becomes one stray word; a person interrupting says a few. Only a clear stop word may be short.
+  return (
+    meaningfulWords(heard) >= VOICE.bargeInWords ||
+    (heard.trim().split(/\s+/).length <= 3 && isStopWord(heard))
+  );
+};
+
+const FILLERS = new Set([
+  "um",
+  "uh",
+  "uhh",
+  "umm",
+  "hmm",
+  "mm",
+  "ah",
+  "oh",
+  "er",
+  "huh",
+  "the",
+  "a",
+  "and",
+  "so",
+  "like",
+]);
+const meaningfulWords = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s']/gu, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 1 && !FILLERS.has(w)).length;
+/** Short replies that are real answers on their own. */
+const SHORT_REPLIES =
+  /^(yes|yeah|yep|no|nope|ok|okay|sure|next|continue|go on|go ahead|thanks|thank you|back|repeat|more|why|how)\b/i;
+/** Worth answering: real words, not a murmur, a filler or a stray noise picked up by the mic. */
+const isSpeech = (t: string) =>
+  meaningfulWords(t) >= 2 || SHORT_REPLIES.test(t.trim()) || isStopWord(t);
+
+/** How long to wait in silence after the last word before MetaMate answers, so it hears the whole thought. */
+
 function MeetingControls({
   micEnabled,
   cameraEnabled,
@@ -885,12 +933,42 @@ function ConnectedMeeting({
   const lastSaid = useRef<string | undefined>(undefined);
   lastSaid.current = lastAi?.body;
   const sendToAgent = agent.send;
+  const spoken = useRef<{ text: string; timer: number | undefined }>({
+    text: "",
+    timer: undefined,
+  });
+  const spokenProduct = agent.state?.product.name ?? "";
+  const armTurn = () => {
+    window.clearTimeout(spoken.current.timer);
+    spoken.current.timer = window.setTimeout(() => {
+      const said = spoken.current.text;
+      spoken.current.text = "";
+      if (said) sendToAgent(fixNames(said, [spokenProduct]));
+    }, VOICE.endOfTurnMs);
+  };
+  useEffect(() => () => window.clearTimeout(spoken.current.timer), []);
   useCallVoice({
     agentLines: [],
     listen: micEnabled && agent.state?.call.status === "live",
+    alwaysListen: true,
     agentBusy: agentVoice.playing || agent.busy,
+    // Like a person, MetaMate stops as soon as it hears someone start to speak over it, then listens.
+    // Its own voice coming back through the speakers is not an interruption.
+    onHeard: (t) => {
+      if (agentVoice.playing && isInterruption(t, lastSaid.current)) agentVoice.stop();
+      // Still talking: hold the answer until they have finished.
+      if (spoken.current.text && !echoesLine(t, lastSaid.current)) armTurn();
+    },
     onTranscript: (t) => {
-      if (!isEcho(t, lastSaid.current)) sendToAgent(fixNames(t, [agent.state?.product.name ?? ""]));
+      if (isEcho(t, lastSaid.current) || echoesLine(t, lastSaid.current)) return;
+      if (agentVoice.playing && !isInterruption(t, lastSaid.current)) return;
+      if (!isSpeech(t)) return;
+      agentVoice.stop();
+      // "Stop" or "wait" only asks it to be quiet; anything more is a question to answer.
+      if (isStopWord(t) && !spoken.current.text) return;
+      // Phrases said with short pauses between them are one thought: collect them, answer after the silence.
+      spoken.current.text = `${spoken.current.text} ${t}`.trim();
+      armTurn();
     },
   });
   const [remoteBroken, setRemoteBroken] = useState(false);
@@ -1314,6 +1392,7 @@ function ConnectedMeeting({
                 <RemoteImage
                   token={agent.callToken}
                   screen={screen}
+                  point={agent.state?.pointer?.label ?? ""}
                   height="100%"
                   onBroken={() => setRemoteBroken(true)}
                 />

@@ -273,6 +273,8 @@ export interface DemoState {
   };
   entity: { name: string };
   screen: string;
+  /** What MetaMate is pointing at right now, if anything. */
+  pointer?: { id: number; label: string } | null;
   screens: { key: string; label: string }[];
   events: DemoEvent[];
   lastId: number;

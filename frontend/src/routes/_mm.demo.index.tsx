@@ -15,7 +15,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, ApiError, DEFAULT_WORKSPACE } from "@/lib/api";
+import { api, ApiError, DEFAULT_PRODUCT, DEFAULT_WORKSPACE } from "@/lib/api";
 import { Logo } from "@/components/app/ui";
 
 export const Route = createFileRoute("/_mm/demo/")({
@@ -38,7 +38,7 @@ function RequestDemo() {
     company: "",
     goal: "",
     mode: "team" as "solo" | "team",
-    productId: productFromLink ?? "",
+    productId: productFromLink ?? DEFAULT_PRODUCT,
   });
   const ws = useQuery({
     queryKey: ["workspace", workspace],
@@ -93,7 +93,10 @@ function RequestDemo() {
         </Stack>
         <Card sx={{ p: { xs: 2.5, sm: 4 } }}>
           <Typography variant="h2" component="h1">
-            See {ws.data?.products[0]?.name ?? "the product"} in action
+            See{" "}
+            {(ws.data?.products.find((x) => x.id === f.productId) ?? ws.data?.products[0])?.name ??
+              "the product"}{" "}
+            in action
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 0.75, mb: 3 }}>
             {ws.data
@@ -123,20 +126,21 @@ function RequestDemo() {
             }}
           >
             <Stack spacing={2}>
-              {(ws.data?.products.length ?? 0) > 1 && (
-                <TextField
-                  select
-                  label="Which product would you like to see?"
-                  value={f.productId || ws.data!.products[0]!.id}
-                  onChange={(e) => setF((p) => ({ ...p, productId: e.target.value }))}
-                >
-                  {ws.data!.products.map((x) => (
-                    <MenuItem key={x.id} value={x.id}>
-                      {x.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              )}
+              {(ws.data?.products.length ?? 0) > 1 &&
+                !ws.data?.products.some((x) => x.id === f.productId) && (
+                  <TextField
+                    select
+                    label="Which product would you like to see?"
+                    value={f.productId || ws.data!.products[0]!.id}
+                    onChange={(e) => setF((p) => ({ ...p, productId: e.target.value }))}
+                  >
+                    {ws.data!.products.map((x) => (
+                      <MenuItem key={x.id} value={x.id}>
+                        {x.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                 <TextField
                   label="Your name"

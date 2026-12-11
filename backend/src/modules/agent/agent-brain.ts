@@ -28,7 +28,8 @@ export type BrainEvent =
   | { type: 'question'; topic?: string; screen?: string; body: string; meta?: Record<string, unknown> }
   | { type: 'confusion'; screen?: string; body: string }
   | { type: 'feature_gap'; body: string; meta?: Record<string, unknown> }
-  | { type: 'action'; screen: string; body: string };
+  | { type: 'action'; screen: string; body: string; meta?: Record<string, unknown> }
+  | { type: 'note'; body: string; meta?: Record<string, unknown> };
 
 /** How one answer was produced. Stored with the reply so any answer can be explained later. */
 export interface BrainTrace {

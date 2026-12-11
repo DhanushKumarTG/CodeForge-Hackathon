@@ -607,7 +607,30 @@ export class BrowserLearner {
     }
   }
 
+  /**
+   * Signs in, and carries on when the page moves under it. Single-page apps and sign-in redirects navigate while the
+   * form is being read ("Execution context was destroyed"), so a move is not a failure: wait for the page to settle
+   * and look again.
+   */
   async signIn(page: Page, start: URL, username: string, password: string, timeout: number): Promise<{ ok: boolean; detail: string }> {
+    let last = '';
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const r = await this.signInOnce(page, start, username, password, timeout);
+        // A retry that finds no form any more means the earlier try got through and the page moved on.
+        if (attempt > 0 && !r.ok && r.detail.startsWith('No login form')) return { ok: true, detail: `Signed in as ${username}` };
+        return r;
+      } catch (e) {
+        last = e instanceof Error ? e.message : String(e);
+        if (!/execution context was destroyed|detached|navigat|target closed|frame was/i.test(last)) throw e;
+        await this.settle(page, 3000).catch(() => undefined);
+        await new Promise((r) => setTimeout(r, 800));
+      }
+    }
+    return { ok: false, detail: `The page kept moving while signing in (${last.slice(0, 80)})` };
+  }
+
+  private async signInOnce(page: Page, start: URL, username: string, password: string, timeout: number): Promise<{ ok: boolean; detail: string }> {
     const hasPassword = () => page.$('input[type=password]');
     // The sign-in box, or a link to it, appears once the page has drawn itself.
     await page.waitForSelector('input[type=password], a[href]', { timeout: 6000 }).catch(() => undefined);
@@ -646,14 +669,27 @@ export class BrowserLearner {
     await pw.type(password, { delay: 5 });
     await page.keyboard.press('Enter');
 
+    // Submitting usually navigates, which destroys the page context mid-check. That means it is working: look again after it settles.
+    const gone = async (): Promise<boolean | undefined> => {
+      try {
+        return !(await hasPassword());
+      } catch {
+        return undefined;
+      }
+    };
     for (let i = 0; i < 24; i++) {
       await new Promise((r) => setTimeout(r, 500));
-      if (!(await hasPassword()) || page.url() !== before) {
-        await this.settle(page, 3000);
-        if (!(await hasPassword())) return { ok: true, detail: `Signed in as ${username}` };
+      const noForm = await gone();
+      if (noForm === undefined) {
+        await this.settle(page, 3000).catch(() => undefined);
+        continue;
+      }
+      if (noForm || page.url() !== before) {
+        await this.settle(page, 3000).catch(() => undefined);
+        if ((await gone()) !== false) return { ok: true, detail: `Signed in as ${username}` };
       }
     }
-    const msg: string = await page.evaluate(() => (document.querySelector('[role=alert]')?.textContent ?? '').trim().slice(0, 120));
+    const msg: string = await page.evaluate(() => (document.querySelector('[role=alert]')?.textContent ?? '').trim().slice(0, 120)).catch(() => '');
     return { ok: false, detail: `Sign-in did not work${msg ? `: ${msg}` : ''}. Check the demo login` };
   }
 

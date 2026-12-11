@@ -55,6 +55,12 @@ export const envSchema = z.object({
   AGENT_MAX_TOKENS: z.coerce.number().int().min(0).default(0),
   AGENT_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(20000),
   AGENT_HISTORY_TURNS: z.coerce.number().int().min(2).max(40).default(12),
+  /** Lower is steadier and sticks to the product facts; 0.3 suits a presenter. */
+  AGENT_TEMPERATURE: z.coerce.number().min(0).max(1.5).default(0.3),
+  /** Model calls per turn: one to answer, more only when tools were used. */
+  AGENT_MAX_ROUNDS: z.coerce.number().int().min(1).max(6).default(4),
+  /** How hard the model thinks before answering. Low keeps the voice quick. */
+  AGENT_REASONING_EFFORT: z.enum(['low', 'medium', 'high']).default('low'),
   AGENT_DEBUG: bool,
   LEARN_SAMPLE_STEP_MS: z.coerce.number().int().min(0).max(10000).default(1600),
   CRAWLER_PAGE_LIMIT: z.coerce.number().int().min(1).max(200).default(50),
