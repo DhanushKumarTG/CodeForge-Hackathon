@@ -112,6 +112,15 @@ export const envSchema = z.object({
   SEED_WORK_START: z.string().default('09:00'),
   SEED_WORK_END: z.string().default('18:00'),
   SEED_SAMPLE_CALLS: z.coerce.number().int().min(0).max(200).default(14),
+
+  // --- OAuth providers. Blank ids/secrets keep the provider disabled; the rest of the app is unaffected.
+  // Google supports sign-up/sign-in and calendar free/busy. Microsoft is reserved for a later release.
+  GOOGLE_CLIENT_ID: z.string().default(''),
+  GOOGLE_CLIENT_SECRET: z.string().default(''),
+  MICROSOFT_CLIENT_ID: z.string().default(''),
+  MICROSOFT_CLIENT_SECRET: z.string().default(''),
+  MICROSOFT_TENANT: z.string().default('common'),
+  OAUTH_REDIRECT_BASE_URL: z.string().url().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
