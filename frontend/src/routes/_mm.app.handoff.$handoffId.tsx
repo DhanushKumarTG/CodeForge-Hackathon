@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link as RouterLink, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -17,7 +16,6 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import SendIcon from "@mui/icons-material/Send";
-import VideocamOutlinedIcon from "@mui/icons-material/VideocamOutlined";
 import { api, POLL_MS } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { WhisperPanel } from "@/components/app/WhisperPanel";
@@ -58,6 +56,7 @@ function HandoffPage() {
   const done = (d: HandoffDetail) => qc.setQueryData(["handoff", handoffId], d);
   const fail = (e: Error) => toast(e.message, "error");
 
+  const toAlerts = () => navigate({ to: "/app/inbox", replace: true });
   const accept = useMutation({
     mutationFn: () => api.post<HandoffDetail>(`/handoffs/${handoffId}/accept`),
     onSuccess: (d) => {
@@ -65,15 +64,10 @@ function HandoffPage() {
       qc.invalidateQueries({ queryKey: ["inbox"] });
       qc.invalidateQueries({ queryKey: ["me"] });
     },
-    onError: fail,
-  });
-  const decline = useMutation({
-    mutationFn: () => api.post(`/handoffs/${handoffId}/decline`),
-    onSuccess: () => {
-      toast("Declined", "info");
-      qc.invalidateQueries({ queryKey: ["handoff", handoffId] });
+    onError: (e: Error) => {
+      fail(e);
+      toAlerts();
     },
-    onError: fail,
   });
   const say = useMutation({
     mutationFn: (t: string) =>
@@ -101,31 +95,28 @@ function HandoffPage() {
     onError: fail,
   });
 
-  // A joined teammate works from the video room, whichever page they accepted on. Only once per handoff,
-  // so coming back here (or a room that fails to connect) shows this page instead of bouncing back.
-  const roomToken =
-    q.data?.status === "joined" && q.data.callStatus === "live" ? q.data.meetingToken : null;
+  // This page is only a way into the call: opening it is the teammate's "Join". An invitation is accepted
+  // straight away and a joined teammate goes to the prospect's video room. A call that is over sends them
+  // back to their alerts. Only a live call without a video room stays here, on the text view below.
+  const status = q.data?.status;
+  const live = status === "joined" && q.data?.callStatus === "live";
+  const roomToken = live ? (q.data?.meetingToken ?? null) : null;
   useEffect(() => {
-    const seen = `mm-room-opened:${handoffId}`;
-    if (!roomToken || sessionStorage.getItem(seen)) return;
-    sessionStorage.setItem(seen, "1");
-    openRoom(roomToken, true);
+    if (!status) return;
+    if (status === "invited") {
+      if (accept.isIdle) accept.mutate();
+    } else if (roomToken) {
+      openRoom(roomToken, true);
+    } else if (!live) {
+      toast("This call is no longer live.", "info");
+      toAlerts();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomToken, handoffId]);
+  }, [status, live, roomToken]);
 
-  const [left, setLeft] = useState(0);
-  useEffect(() => {
-    setLeft(q.data?.secondsLeft ?? 0);
-  }, [q.data?.secondsLeft, q.dataUpdatedAt]);
-  useEffect(() => {
-    const t = setInterval(() => setLeft((l) => Math.max(0, l - 1)), 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  if (q.isLoading) return <PageLoading />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
-  const d = q.data!;
-  const live = d.status === "joined" && d.callStatus === "live";
+  if (!q.data || !live || roomToken) return <PageLoading />;
+  const d = q.data;
   const b = d.brief;
 
   return (
@@ -156,54 +147,10 @@ function HandoffPage() {
           </Typography>
         </Box>
         <Stack direction="row" spacing={1} alignItems="center">
-          {live && d.meetingToken && (
-            <Button
-              variant="contained"
-              startIcon={<VideocamOutlinedIcon />}
-              onClick={() => openRoom(d.meetingToken!)}
-            >
-              Join the video room
-            </Button>
-          )}
-          {live && <Chip color="primary" label="You are live" />}
+          <Chip color="primary" label="You are live" />
           <StatusChip status={d.status} />
         </Stack>
       </Stack>
-
-      {d.status === "invited" && (
-        <Alert
-          severity="warning"
-          sx={{ mb: 3 }}
-          action={
-            <Stack direction="row" spacing={1}>
-              <Button color="inherit" onClick={() => decline.mutate()} disabled={decline.isPending}>
-                Can’t join
-              </Button>
-              <Button
-                variant="contained"
-                onClick={() => accept.mutate()}
-                disabled={accept.isPending || left === 0}
-              >
-                Join the call
-              </Button>
-            </Stack>
-          }
-        >
-          {left > 0
-            ? `${left}s left to answer. Read the brief, then join.`
-            : "This invitation has expired."}
-        </Alert>
-      )}
-      {d.status !== "invited" && d.status !== "joined" && (
-        <Alert severity="info" sx={{ mb: 3 }}>
-          This handoff is {d.status.replace("_", " ")}. You can still read the brief.
-        </Alert>
-      )}
-      {d.status === "joined" && d.callStatus === "ended" && (
-        <Alert severity="info" sx={{ mb: 3 }}>
-          The prospect has left the call.
-        </Alert>
-      )}
 
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, lg: 3 }}>

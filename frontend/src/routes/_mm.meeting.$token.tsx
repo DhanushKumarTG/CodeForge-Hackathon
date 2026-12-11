@@ -193,10 +193,8 @@ function MeetingPage() {
             credentials={credentials}
             demoUrl={meeting.data?.productUrl}
             productName={meeting.data?.productName ?? "product"}
-            // The teammate goes back to their handoff page; the feedback form is for prospects.
-            onLeave={() =>
-              navigate({ to: "/app/handoff/$handoffId", params: { handoffId: handoff } })
-            }
+            // The teammate goes back to their alerts; the feedback form is for prospects.
+            onLeave={() => navigate({ to: "/app/inbox" })}
           />
         ) : credentials ? (
           <VisitorMeeting
