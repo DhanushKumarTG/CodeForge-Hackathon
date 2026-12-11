@@ -15,7 +15,7 @@ export const BUILTIN_ROLES: BuiltinRole[] = [
     name: 'Owner',
     responsibility: 'Holds the subscription. Manages plan and billing and creates Admins.',
     topics: [],
-    canJoinCalls: false,
+    canJoinCalls: true,
     permissions: [
       'entity.read',
       'entity.manage',
@@ -28,6 +28,7 @@ export const BUILTIN_ROLES: BuiltinRole[] = [
       'calls.read_all',
       'voice.read',
       'tickets.manage',
+      'handoff.respond',
     ],
   },
   {
@@ -35,7 +36,7 @@ export const BUILTIN_ROLES: BuiltinRole[] = [
     name: 'Admin',
     responsibility: 'Sets up users, roles, products, routing rules and tools. Reviews reports.',
     topics: [],
-    canJoinCalls: false,
+    canJoinCalls: true,
     permissions: [
       'entity.read',
       'users.read',
@@ -47,6 +48,7 @@ export const BUILTIN_ROLES: BuiltinRole[] = [
       'calls.read_all',
       'voice.read',
       'tickets.manage',
+      'handoff.respond',
     ],
   },
   {

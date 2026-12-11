@@ -1349,6 +1349,15 @@ function ConnectedMeeting({
             label="Live demo"
             sx={{ bgcolor: "action.selected", fontWeight: 600 }}
           />
+          {agent.state?.handoff?.status === "booked" && agent.state.handoff.name && (
+            <Chip
+              size="small"
+              color="info"
+              variant="outlined"
+              label={`Scheduled with ${agent.state.handoff.name}`}
+              sx={{ fontWeight: 600 }}
+            />
+          )}
         </Stack>
         <Stack direction="row" alignItems="center" spacing={1.5}>
           <Stack direction="row" alignItems="center" spacing={0.5} sx={{ color: "text.secondary" }}>
