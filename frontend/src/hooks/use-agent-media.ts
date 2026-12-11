@@ -20,40 +20,73 @@ export function useAgentVoice(
   enabled = true,
   caption?: string | null,
 ) {
-  const last = useRef<string | null>(null);
+  const utterance = useRef<string | null>(null);
+  const queued = useRef<Set<string>>(new Set());
+  const queue = useRef<string[]>([]);
   const audio = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
+
+  // Plays the reply's clips back to back; the first starts as soon as its sentence is synthesised.
+  const playNext = useRef<() => void>(() => undefined);
+  playNext.current = () => {
+    if (audio.current && !audio.current.paused && !audio.current.ended) return;
+    const id = queue.current.shift();
+    if (!id) {
+      setPlaying(false);
+      return;
+    }
+    const clip = new Audio(demoTtsUrl(token, id));
+    audio.current = clip;
+    const next = () => {
+      if (audio.current === clip) {
+        audio.current = null;
+        playNext.current();
+      }
+    };
+    clip.onplay = () => setPlaying(true);
+    clip.onended = next;
+    clip.onerror = next;
+    void clip.play().catch(next);
+  };
 
   useEffect(() => {
     if (!enabled) return;
     const spoken = agent?.lastSpoken || caption || "";
-    const key = agent?.ttsId || spoken;
-    if (!key || key === last.current) return;
-    last.current = key;
-    if (token && agent?.ttsId) {
-      // A new clip replaces the one playing; unrelated state updates must not cut it off.
+    const ids = agent?.ttsIds?.length ? agent.ttsIds : agent?.ttsId ? [agent.ttsId] : [];
+    if (spoken && spoken !== utterance.current) {
+      // A new reply replaces the old one, but unrelated state updates must not cut it off.
+      utterance.current = spoken;
+      queued.current = new Set();
+      queue.current = [];
       audio.current?.pause();
-      const clip = new Audio(demoTtsUrl(token, agent.ttsId));
-      audio.current = clip;
-      const done = () => {
-        if (audio.current === clip) setPlaying(false);
-      };
-      clip.onplay = () => setPlaying(true);
-      clip.onended = done;
-      clip.onerror = done;
-      void clip.play().catch(() => {
-        done();
-        speakInBrowser(spoken, setPlaying);
-      });
-      return;
+      audio.current = null;
+      if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+      setPlaying(false);
+      if (!ids.length && !(agent?.tts && agent.speaking)) speakInBrowser(spoken, setPlaying);
     }
-    if (agent?.tts && agent.speaking) return;
-    if (spoken) speakInBrowser(spoken, setPlaying);
-  }, [agent?.lastSpoken, agent?.ttsId, agent?.tts, agent?.speaking, caption, enabled, token]);
+    if (token && ids.length) {
+      for (const id of ids) {
+        if (queued.current.has(id)) continue;
+        queued.current.add(id);
+        queue.current.push(id);
+      }
+      playNext.current();
+    }
+  }, [
+    agent?.lastSpoken,
+    agent?.ttsId,
+    agent?.ttsIds,
+    agent?.tts,
+    agent?.speaking,
+    caption,
+    enabled,
+    token,
+  ]);
 
   // Silence everything when the voice is switched off or the page closes.
   useEffect(() => {
     if (enabled) return;
+    queue.current = [];
     audio.current?.pause();
     audio.current = null;
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();
@@ -69,6 +102,7 @@ export function useAgentVoice(
 
   /** Silences MetaMate right now, whether it is a server clip or the browser voice. */
   const stop = () => {
+    queue.current = [];
     audio.current?.pause();
     audio.current = null;
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();

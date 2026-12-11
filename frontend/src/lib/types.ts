@@ -289,6 +289,7 @@ export interface DemoState {
     hasFrame: boolean;
     frameAt: number | null;
     ttsId: string | null;
+    ttsIds?: string[];
     lastSpoken: string | null;
     lastError: string | null;
     presenter: "llm" | "rules";

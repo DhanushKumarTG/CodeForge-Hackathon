@@ -8,6 +8,7 @@ import type { DemoState, HandoffDetail } from "@/lib/types";
 
 /** The parts of a demo call the meeting room shows. A full DemoState fits, and so does a teammate's handoff. */
 export type MeetingAgentState = Pick<DemoState, "events" | "screen" | "agent"> & {
+  pointer?: DemoState["pointer"];
   call: Pick<DemoState["call"], "status">;
   product: Pick<DemoState["product"], "name" | "remote">;
 };
@@ -93,7 +94,9 @@ export function useMeetingAgent(
  * they say or type goes to the prospect as their own words, and leaving hands the call back to MetaMate.
  * It never opens a demo call of its own.
  */
-export function useHandoffAgent(handoffId: string): MeetingAgent & { detail: HandoffDetail | undefined } {
+export function useHandoffAgent(
+  handoffId: string,
+): MeetingAgent & { detail: HandoffDetail | undefined } {
   const qc = useQueryClient();
   const [failure, setFailure] = useState<string | null>(null);
   const key = ["handoff", handoffId];
@@ -103,7 +106,8 @@ export function useHandoffAgent(handoffId: string): MeetingAgent & { detail: Han
     refetchInterval: POLL_MS,
   });
   const say = useMutation({
-    mutationFn: (text: string) => api.post<HandoffDetail>(`/handoffs/${handoffId}/message`, { text }),
+    mutationFn: (text: string) =>
+      api.post<HandoffDetail>(`/handoffs/${handoffId}/message`, { text }),
     onSuccess: (d) => qc.setQueryData(key, d),
     onError: (e) => setFailure(errorMessage(e)),
   });

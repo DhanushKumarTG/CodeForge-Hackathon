@@ -4,7 +4,8 @@
  */
 /** Light or dark: decides the MUI palette mode, `color-scheme`, scrollbars and form controls. */
 export type Mode = "dark" | "light";
-export type ThemeId = "dark" | "light" | "midnight" | "forest" | "ocean" | "sunset" | "contrast";
+export type ThemeId =
+  "dark" | "light" | "midnight" | "forest" | "ocean" | "sunset" | "luxe" | "contrast";
 
 export interface ThemeMeta {
   id: ThemeId;
@@ -25,6 +26,7 @@ export const THEMES: readonly ThemeMeta[] = [
   { id: "forest", label: "Forest", description: "Calm green on charcoal", scheme: "dark" },
   { id: "ocean", label: "Ocean", description: "Cool, airy and light", scheme: "light" },
   { id: "sunset", label: "Sunset", description: "Warm paper with coral", scheme: "light" },
+  { id: "luxe", label: "Luxe", description: "Obsidian black with champagne gold", scheme: "dark" },
   {
     id: "contrast",
     label: "High contrast",
@@ -193,6 +195,28 @@ export const TOKENS: Record<ThemeId, Tokens> = {
     success: "#1f8a4c",
     warning: "#a86400",
     error: "#c0302a",
+  },
+  luxe: {
+    background: "#0a0908",
+    surface: "#13110f",
+    elevated: "#1d1a16",
+    foreground: "#f5efe3",
+    muted: "#a89f8d",
+    border: "#38322a",
+    primary: "#d4af6a",
+    primaryText: "#e2c285",
+    onPrimary: "#14100a",
+    ai: "#b59cf0",
+    aiText: "#cdbcff",
+    human: "#e8c987",
+    humanText: "#e8c987",
+    violet: "#b59cf0",
+    orange: "#e58a52",
+    pink: "#e9a6c4",
+    blue: "#7a9cf0",
+    success: "#6fcf97",
+    warning: "#e6b655",
+    error: "#ee8e80",
   },
   contrast: {
     background: "#000000",

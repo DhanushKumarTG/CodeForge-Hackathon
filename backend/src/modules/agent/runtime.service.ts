@@ -25,6 +25,22 @@ import { ChatMessage, ExecuteTool, PresenterLlm, PresenterState, historyFromTurn
 import { SpeechService } from './speech.service';
 import { classifyUtterance, isUsableTranscript, sanitizePresenterSpeech, shouldAbortNavigator } from './utterance';
 
+/** Splits a reply into a short first clip and a few larger ones, so speech starts quickly. */
+export function splitForSpeech(text: string): string[] {
+  const sentences = text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g)?.map((x) => x.trim()).filter(Boolean) ?? [text];
+  if (sentences.length <= 1) return [text];
+  const parts = [sentences[0]];
+  let cur = '';
+  for (const x of sentences.slice(1)) {
+    if (cur && (cur + ' ' + x).length > 260) {
+      parts.push(cur);
+      cur = x;
+    } else cur = cur ? `${cur} ${x}` : x;
+  }
+  if (cur) parts.push(cur);
+  return parts;
+}
+
 export interface AgentSnapshot {
   status: PresenterState | 'starting' | 'live' | 'ended';
   speaking: boolean;
@@ -33,6 +49,8 @@ export interface AgentSnapshot {
   hasFrame: boolean;
   frameAt: number | null;
   ttsId: string | null;
+  /** Clips of the current reply in speaking order; the first is ready within a sentence's synthesis time. */
+  ttsIds: string[];
   lastSpoken: string | null;
   lastError: string | null;
   presenter: 'llm' | 'rules';
@@ -65,6 +83,7 @@ interface LiveRuntime {
   frame?: { mime: string; buf: Buffer; at: number };
   tts: Map<string, { mime: string; buf: Buffer }>;
   lastTtsId: string | null;
+  lastTtsIds: string[];
   lastSpoken: string;
   history: ChatMessage[];
   browser?: BrowserSession;
@@ -80,6 +99,7 @@ const idleSnapshot = (cfg: { presenter: 'llm' | 'rules'; stt: boolean; tts: bool
   hasFrame: false,
   frameAt: null,
   ttsId: null,
+  ttsIds: [],
   lastSpoken: null,
   lastError: null,
   presenter: cfg.presenter,
@@ -132,6 +152,7 @@ export class AgentRuntimeService implements OnModuleDestroy {
       hasFrame: Boolean(s.frame),
       frameAt: s.frame?.at ?? null,
       ttsId: s.lastTtsId,
+      ttsIds: s.lastTtsIds,
       lastSpoken: s.lastSpoken || null,
       lastError: s.lastError,
       presenter: flags.presenter,
@@ -175,6 +196,7 @@ export class AgentRuntimeService implements OnModuleDestroy {
       lastError: null,
       tts: new Map(),
       lastTtsId: null,
+      lastTtsIds: [],
       lastSpoken: '',
       history: [],
       attach: Promise.resolve(),
@@ -504,15 +526,24 @@ export class AgentRuntimeService implements OnModuleDestroy {
     const abort = new AbortController();
     s.speakAbort = abort;
     s.speaking = true;
+    s.lastTtsIds = [];
     try {
-      const audio = await this.speech.synthesize(line, abort.signal);
-      if (audio && !abort.signal.aborted) {
+      // Short clips synthesise in parallel and are published in order, so the first sentence plays
+      // while the rest are still being generated instead of waiting for the whole answer.
+      const parts = splitForSpeech(line);
+      const jobs = parts.map((p) => this.speech.synthesize(p, abort.signal).catch(() => null));
+      for (const job of jobs) {
+        const audio = await job;
+        if (abort.signal.aborted) break;
+        if (!audio) continue;
         const id = randomUUID();
         s.tts.set(id, audio);
         s.lastTtsId = id;
-        if (s.tts.size > 8) {
+        s.lastTtsIds = [...s.lastTtsIds, id];
+        while (s.tts.size > 16) {
           const first = s.tts.keys().next().value;
           if (first) s.tts.delete(first);
+          else break;
         }
       }
     } catch (error) {
