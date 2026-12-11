@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link as RouterLink, createFileRoute } from "@tanstack/react-router";
+import { Link as RouterLink, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Alert,
   Box,
   Button,
   Card,
   Chip,
-  Divider,
   Grid,
   IconButton,
   InputAdornment,
@@ -18,8 +17,10 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import SendIcon from "@mui/icons-material/Send";
-import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
+import VideocamOutlinedIcon from "@mui/icons-material/VideocamOutlined";
 import { api, POLL_MS } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { WhisperPanel } from "@/components/app/WhisperPanel";
 import { SCREEN_LABEL } from "@/lib/format";
 import type { HandoffDetail } from "@/lib/types";
 import { ChatLog } from "@/components/app/ChatLog";
@@ -36,6 +37,17 @@ function HandoffPage() {
   const theme = useTheme();
   const toast = useToast();
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const { me } = useAuth();
+  // The prospect's video room, joined as this teammate. Leaving it hands the call back to MetaMate.
+  const openRoom = (token: string, replace = false) =>
+    navigate({
+      to: "/meeting/$token",
+      params: { token },
+      search: { name: me.fullName, handoff: handoffId },
+      // Replacing this page means the browser's back button goes to the alerts, not into a redirect.
+      replace,
+    });
   const [text, setText] = useState("");
   const [next, setNext] = useState("");
   const q = useQuery({
@@ -89,6 +101,18 @@ function HandoffPage() {
     onError: fail,
   });
 
+  // A joined teammate works from the video room, whichever page they accepted on. Only once per handoff,
+  // so coming back here (or a room that fails to connect) shows this page instead of bouncing back.
+  const roomToken =
+    q.data?.status === "joined" && q.data.callStatus === "live" ? q.data.meetingToken : null;
+  useEffect(() => {
+    const seen = `mm-room-opened:${handoffId}`;
+    if (!roomToken || sessionStorage.getItem(seen)) return;
+    sessionStorage.setItem(seen, "1");
+    openRoom(roomToken, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomToken, handoffId]);
+
   const [left, setLeft] = useState(0);
   useEffect(() => {
     setLeft(q.data?.secondsLeft ?? 0);
@@ -132,6 +156,15 @@ function HandoffPage() {
           </Typography>
         </Box>
         <Stack direction="row" spacing={1} alignItems="center">
+          {live && d.meetingToken && (
+            <Button
+              variant="contained"
+              startIcon={<VideocamOutlinedIcon />}
+              onClick={() => openRoom(d.meetingToken!)}
+            >
+              Join the video room
+            </Button>
+          )}
           {live && <Chip color="primary" label="You are live" />}
           <StatusChip status={d.status} />
         </Stack>
@@ -316,35 +349,7 @@ function HandoffPage() {
 
         <Grid size={{ xs: 12, lg: 3 }}>
           <Card sx={{ p: 2.5, borderColor: theme.palette.violet, bgcolor: "background.paper" }}>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <LockOutlinedIcon fontSize="small" sx={{ color: "violet" }} />
-              <Typography variant="h4">Whisper</Typography>
-            </Stack>
-            <Typography variant="caption">
-              Only you see this. MetaMate suggests, you decide.
-            </Typography>
-            <Divider sx={{ my: 1.5 }} />
-            <Stack spacing={1.5}>
-              {d.whisper.length === 0 && (
-                <Typography variant="body2" color="text.secondary">
-                  No suggestions yet.
-                </Typography>
-              )}
-              {d.whisper.map((w, i) => (
-                <Box
-                  key={i}
-                  sx={{
-                    pl: 1.5,
-                    borderLeft: `3px solid ${w.tone === "gap" ? theme.palette.violet : w.tone === "watch" ? theme.palette.warning.main : theme.palette.primary.main}`,
-                  }}
-                >
-                  <Typography variant="overline" color="text.secondary">
-                    {w.tone === "gap" ? "Product gap" : w.tone === "watch" ? "Watch for" : "Tip"}
-                  </Typography>
-                  <Typography variant="body2">{w.text}</Typography>
-                </Box>
-              ))}
-            </Stack>
+            <WhisperPanel items={d.whisper} />
           </Card>
         </Grid>
       </Grid>

@@ -4,11 +4,17 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorMessage, POLL_MS } from "@/lib/api";
-import type { DemoState } from "@/lib/types";
+import type { DemoState, HandoffDetail } from "@/lib/types";
+
+/** The parts of a demo call the meeting room shows. A full DemoState fits, and so does a teammate's handoff. */
+export type MeetingAgentState = Pick<DemoState, "events" | "screen" | "agent"> & {
+  call: Pick<DemoState["call"], "status">;
+  product: Pick<DemoState["product"], "name" | "remote">;
+};
 
 export interface MeetingAgent {
   /** The demo call the presenter runs. Undefined until it has opened. */
-  state: DemoState | undefined;
+  state: MeetingAgentState | undefined;
   /** The demo token, used to fetch the signed-in picture of the product. */
   callToken: string | undefined;
   busy: boolean;
@@ -79,6 +85,48 @@ export function useMeetingAgent(
       if (text.trim() && !say.isPending && callToken) say.mutate(text.trim());
     },
     leave,
+  };
+}
+
+/**
+ * The same room seen by a teammate who took over from MetaMate: the call comes from their handoff, what
+ * they say or type goes to the prospect as their own words, and leaving hands the call back to MetaMate.
+ * It never opens a demo call of its own.
+ */
+export function useHandoffAgent(handoffId: string): MeetingAgent & { detail: HandoffDetail | undefined } {
+  const qc = useQueryClient();
+  const [failure, setFailure] = useState<string | null>(null);
+  const key = ["handoff", handoffId];
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => api.get<HandoffDetail>(`/handoffs/${handoffId}`),
+    refetchInterval: POLL_MS,
+  });
+  const say = useMutation({
+    mutationFn: (text: string) => api.post<HandoffDetail>(`/handoffs/${handoffId}/message`, { text }),
+    onSuccess: (d) => qc.setQueryData(key, d),
+    onError: (e) => setFailure(errorMessage(e)),
+  });
+  const d = q.data;
+  return {
+    detail: d,
+    state: d && {
+      events: d.events,
+      screen: d.screen,
+      // Only a joined teammate may speak, so the room treats the call as live only for them.
+      call: { status: d.status === "joined" && d.callStatus === "live" ? "live" : "ended" },
+      product: { name: d.product },
+    },
+    // No demo token: the teammate sees the product page itself and does not replay MetaMate's voice.
+    callToken: undefined,
+    busy: say.isPending,
+    error: failure ?? (q.isError ? errorMessage(q.error) : null),
+    send: (text) => {
+      setFailure(null);
+      if (text.trim() && !say.isPending) say.mutate(text.trim());
+    },
+    // Best effort, like the visitor's hang-up: leaving must never be blocked by a failed request.
+    leave: () => void api.post(`/handoffs/${handoffId}/complete`, {}).catch(() => undefined),
   };
 }
 

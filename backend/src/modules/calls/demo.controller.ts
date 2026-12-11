@@ -46,8 +46,9 @@ export class DemoController {
 
   @Post('requests')
   @Strict()
-  request(@Body(new ZodPipe(requestSchema)) dto: RequestDto) {
-    return this.engine.createRequest(dto);
+  async request(@Body(new ZodPipe(requestSchema)) dto: RequestDto) {
+    const { callId: _internal, ...publicPart } = await this.engine.createRequest(dto);
+    return publicPart;
   }
 
   @Get(':token')
@@ -64,7 +65,7 @@ export class DemoController {
   async meetingRequest(@Body(new ZodPipe(requestSchema)) dto: RequestDto) {
     const r = await this.engine.createRequest(dto);
     try {
-      const m = await this.meetings.createForRequest(r.productId);
+      const m = await this.meetings.createForRequest(r.productId, r.callId);
       return { demoToken: r.token, meetingToken: m.joinUrl.split('/').filter(Boolean).pop() as string };
     } catch {
       return { demoToken: r.token, meetingToken: null };

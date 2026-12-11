@@ -218,20 +218,21 @@ export class CallEngine {
 
     const token = randomToken(24);
     const ttl = this.cfg.get('REQUEST_LINK_TTL_HOURS');
-    await this.ds.transaction(async (m) => {
+    const callId = await this.ds.transaction(async (m) => {
       const req: Row[] = await m.query(
         `insert into demo_requests (entity_id, product_id, prospect_name, prospect_email, prospect_company, goal, mode, token, expires_at)
          values ($1,$2,$3,$4,$5,$6,$7,$8, now() + make_interval(hours => $9)) returning id`,
         [ent[0].id, prod[0].id, dto.name, dto.email, dto.company ?? null, dto.goal ?? null, dto.mode, token, ttl],
       );
-      await m.query(
+      const call: Row[] = await m.query(
         `insert into calls (entity_id, request_id, product_id, prospect_name, prospect_email, prospect_company, goal, mode, status)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,'lobby')`,
+         values ($1,$2,$3,$4,$5,$6,$7,$8,'lobby') returning id`,
         [ent[0].id, req[0]!.id, prod[0].id, dto.name, dto.email, dto.company ?? null, dto.goal ?? null, dto.mode],
       );
+      return call[0]!.id as string;
     });
     await this.audit.record({ entityId: ent[0].id, actorId: null, action: 'demo.requested', targetType: 'demo_request' });
-    return { token, link: `${this.cfg.get('PUBLIC_APP_URL')}/demo/${token}`, productId: prod[0].id as string };
+    return { token, callId, link: `${this.cfg.get('PUBLIC_APP_URL')}/demo/${token}`, productId: prod[0].id as string };
   }
 
   /** Real products are shown live in the window; the built-in sample uses the drawn screens. */
@@ -714,9 +715,15 @@ export class CallEngine {
       .filter((e) => Number(e.id) > after && PROSPECT_TYPES.has(e.type) && !(e.type === 'handoff' && HIDDEN_STAGES.has(e.meta?.stage)))
       .map((e) => ({ id: Number(e.id), type: e.type as string, body: e.body as string, screen: (e.screen as string | null) ?? null, atSec: e.at_sec as number, who: e.type === 'teammate_said' ? ((e.meta?.name as string | undefined) ?? 'Teammate') : null }));
     const ttl = this.cfg.get('HANDOFF_RESPONSE_SECONDS');
+    // Once joined, the teammate gets the meeting link so they can sit in the same video room as the prospect.
+    const room: Row[] =
+      h.status === 'joined' && c.status === 'live'
+        ? await this.ds.query(`select token_enc from meeting_sessions where call_id = $1 and status <> 'ended'`, [c.id])
+        : [];
     return {
       id: h.id as string,
       status: h.status as string,
+      meetingToken: room[0] ? decryptSecret(room[0].token_enc as string, this.cfg.get('SECRETS_KEY')) : null,
       topic: h.topic as string,
       topicLabel: TOPIC_LABELS[h.topic as Topic] ?? h.topic,
       secondsLeft: h.status === 'invited' ? Math.max(0, ttl - Math.floor((Date.now() - new Date(h.invited_at).getTime()) / 1000)) : null,

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Alert,
+  Badge,
   ButtonBase,
   Avatar,
+  Popover,
   Box,
   Button,
   Card,
@@ -45,9 +47,15 @@ import {
 } from "livekit-client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { AgentChat, useMeetingAgent, type MeetingAgent } from "@/components/app/call/MeetingAgent";
+import {
+  AgentChat,
+  useHandoffAgent,
+  useMeetingAgent,
+  type MeetingAgent,
+} from "@/components/app/call/MeetingAgent";
 import { CallFeedbackForm } from "@/components/app/call/CallFeedbackForm";
-import type { CallFeedbackInput } from "@/lib/types";
+import { WhisperPanel } from "@/components/app/WhisperPanel";
+import type { CallFeedbackInput, HandoffDetail } from "@/lib/types";
 import { useAgentVoice } from "@/hooks/use-agent-media";
 import { fixNames, isEcho, useCallVoice } from "@/components/app/call/useCallVoice";
 import { RemoteImage } from "@/components/app/ScreenRenderer";
@@ -55,7 +63,13 @@ import { ErrorState } from "@/components/app/ui";
 
 export const Route = createFileRoute("/_mm/meeting/$token")({
   // `?name=` lets a signed-in teammate who chose "Try it as a prospect" skip the name box.
-  validateSearch: (s: Record<string, unknown>): { name?: string; call?: string } => ({
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { name?: string; call?: string; handoff?: string } => ({
+    // A signed-in teammate who accepted a handoff joins the room through it instead of as a visitor.
+    ...(typeof s["handoff"] === "string" && /^[0-9a-f-]{36}$/i.test(s["handoff"])
+      ? { handoff: s["handoff"] }
+      : {}),
     ...(typeof s["name"] === "string" && s["name"].trim()
       ? { name: s["name"].trim().slice(0, 80) }
       : {}),
@@ -83,7 +97,8 @@ interface JoinCredentials {
 
 function MeetingPage() {
   const { token } = Route.useParams();
-  const { name: nameFromLink, call: callFromLink } = Route.useSearch();
+  const { name: nameFromLink, call: callFromLink, handoff } = Route.useSearch();
+  const navigate = useNavigate();
   const [name, setName] = useState(nameFromLink ?? "");
   const auto = useRef(false);
   const [credentials, setCredentials] = useState<JoinCredentials | null>(null);
@@ -171,8 +186,19 @@ function MeetingPage() {
           </Box>
         ) : meeting.data?.status === "ended" ? (
           <Alert severity="info">This meeting has ended.</Alert>
+        ) : credentials && handoff ? (
+          <TeammateMeeting
+            handoffId={handoff}
+            credentials={credentials}
+            demoUrl={meeting.data?.productUrl}
+            productName={meeting.data?.productName ?? "product"}
+            // The teammate goes back to their handoff page; the feedback form is for prospects.
+            onLeave={() =>
+              navigate({ to: "/app/handoff/$handoffId", params: { handoffId: handoff } })
+            }
+          />
         ) : credentials ? (
-          <ConnectedMeeting
+          <VisitorMeeting
             credentials={credentials}
             meetingToken={token}
             callFromForm={callFromLink}
@@ -871,23 +897,53 @@ function MeetingControls({
   );
 }
 
-function ConnectedMeeting({
-  credentials,
-  meetingToken,
-  callFromForm,
-  visitorName,
-  demoUrl,
-  productName,
-  onLeave,
-}: {
+interface RoomProps {
   credentials: JoinCredentials;
-  meetingToken: string;
-  callFromForm: string | undefined;
-  visitorName: string;
   demoUrl: string | undefined;
   productName: string;
   onLeave: (endedToken: string | undefined) => void;
+}
+
+/** A prospect in the room: MetaMate opens a demo call for them and presents. */
+function VisitorMeeting({
+  meetingToken,
+  callFromForm,
+  visitorName,
+  ...room
+}: RoomProps & { meetingToken: string; callFromForm: string | undefined; visitorName: string }) {
+  const agent = useMeetingAgent(meetingToken, visitorName, callFromForm);
+  return <ConnectedMeeting {...room} agent={agent} chatName={visitorName} />;
+}
+
+/** A teammate who took over the call: the same room, plus MetaMate's private whisper behind the i button. */
+function TeammateMeeting({ handoffId, ...room }: RoomProps & { handoffId: string }) {
+  const { detail, ...agent } = useHandoffAgent(handoffId);
+  return (
+    <ConnectedMeeting
+      {...room}
+      agent={agent}
+      chatName={detail?.brief.prospect.name ?? "Prospect"}
+      whisper={detail?.whisper ?? []}
+    />
+  );
+}
+
+function ConnectedMeeting({
+  credentials,
+  demoUrl,
+  productName,
+  onLeave,
+  agent,
+  chatName,
+  whisper,
+}: RoomProps & {
+  agent: MeetingAgent;
+  /** Who the transcript names for the visitor's own lines. */
+  chatName: string;
+  /** Present only for a teammate: MetaMate's coaching, opened from the i button. */
+  whisper?: HandoffDetail["whisper"];
 }) {
+  const [whisperAt, setWhisperAt] = useState<HTMLElement | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const [videos, setVideos] = useState<VideoTile[]>([]);
   const [audios, setAudios] = useState<AudioItem[]>([]);
@@ -917,7 +973,6 @@ function ConnectedMeeting({
     return () => clearInterval(timer);
   }, []);
   const embedUrl = safeHttpUrl(demoUrl);
-  const agent = useMeetingAgent(meetingToken, visitorName, callFromForm);
   const lastAi = [...(agent.state?.events ?? [])].reverse().find((e) => e.type === "agent_said");
   const lastAiId = lastAi?.id;
   const lastAiLength = lastAi?.body.length ?? 0;
@@ -1166,7 +1221,7 @@ function ConnectedMeeting({
         <Card sx={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
           <AgentChat
             agent={agent}
-            visitorName={visitorName}
+            visitorName={chatName}
             onClose={() => setTranscriptOpen(false)}
           />
         </Card>
@@ -1320,11 +1375,41 @@ function ConnectedMeeting({
                 </Stack>
               )}
               <Box sx={{ flex: 1 }} />
-              <Tooltip title="The product site must allow embedding in its Content-Security-Policy or X-Frame-Options.">
-                <IconButton size="small" aria-label="Iframe embedding requirements">
-                  <InfoOutlinedIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
+              {whisper ? (
+                <>
+                  <Tooltip title="Whisper: private tips only you can see">
+                    <IconButton
+                      size="small"
+                      aria-label="Open whisper"
+                      aria-haspopup="dialog"
+                      onClick={(e) => setWhisperAt(e.currentTarget)}
+                      sx={{ color: "violet" }}
+                    >
+                      <Badge color="secondary" variant="dot" invisible={whisper.length === 0}>
+                        <InfoOutlinedIcon fontSize="small" />
+                      </Badge>
+                    </IconButton>
+                  </Tooltip>
+                  <Popover
+                    open={!!whisperAt}
+                    anchorEl={whisperAt}
+                    onClose={() => setWhisperAt(null)}
+                    anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                    transformOrigin={{ vertical: "top", horizontal: "right" }}
+                    slotProps={{
+                      paper: { sx: { p: 2.5, width: "min(92vw, 360px)", maxHeight: "70vh" } },
+                    }}
+                  >
+                    <WhisperPanel items={whisper} />
+                  </Popover>
+                </>
+              ) : (
+                <Tooltip title="The product site must allow embedding in its Content-Security-Policy or X-Frame-Options.">
+                  <IconButton size="small" aria-label="Iframe embedding requirements">
+                    <InfoOutlinedIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
             </Stack>
             <Box
               sx={{

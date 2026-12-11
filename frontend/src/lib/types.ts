@@ -345,6 +345,8 @@ export interface InboxItem {
 export interface HandoffDetail {
   id: string;
   status: string;
+  /** The prospect's meeting link, once this teammate has joined a call held in a meeting room. */
+  meetingToken: string | null;
   topic: string;
   topicLabel: string;
   secondsLeft: number | null;

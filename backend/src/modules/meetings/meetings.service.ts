@@ -132,11 +132,14 @@ export class MeetingsService {
   }
 
   /** A meeting room for a request the prospect just made on the demo form. The request has already been checked. */
-  async createForRequest(productId: string) {
+  async createForRequest(productId: string, callId: string) {
     const rows: Row[] = await this.ds.query('select id, name, url, entity_id from products where id = $1', [productId]);
     const product = rows[0];
     if (!product) throw new NotFoundException('Project not found');
-    return this.createSession(product.entity_id as string, productId, null, product);
+    const session = await this.createSession(product.entity_id as string, productId, null, product);
+    // Link the room to the call, so a teammate brought in later can be sent into the same room.
+    await this.ds.query('update meeting_sessions set call_id = $1 where id = $2', [callId, session.id]);
+    return session;
   }
 
   async createFromWebsite(productId: string, origin: string | undefined) {
