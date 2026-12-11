@@ -7,7 +7,7 @@ import { api, errorMessage, POLL_MS } from "@/lib/api";
 import type { DemoState, HandoffDetail } from "@/lib/types";
 
 /** The parts of a demo call the meeting room shows. A full DemoState fits, and so does a teammate's handoff. */
-export type MeetingAgentState = Pick<DemoState, "events" | "screen" | "agent"> & {
+export type MeetingAgentState = Pick<DemoState, "events" | "screen" | "agent" | "pointer"> & {
   call: Pick<DemoState["call"], "status">;
   product: Pick<DemoState["product"], "name" | "remote">;
   handoff?: DemoState["handoff"];
@@ -45,8 +45,8 @@ export function useMeetingAgent(
     mutationFn: async () =>
       existingCall
         ? api
-            .post(`/demo/${existingCall}/start`, { aiNoticeAccepted: true })
-            .then(() => ({ token: existingCall }))
+          .post(`/demo/${existingCall}/start`, { aiNoticeAccepted: true })
+          .then(() => ({ token: existingCall }))
         : api.post<{ token: string }>(`/demo/meeting/${meetingToken}`, { name }),
     onSuccess: (r) => setCallToken(r.token),
     onError: (e) => setFailure(errorMessage(e)),
@@ -135,8 +135,8 @@ const clock = (sec: number) =>
   `${Math.floor(sec / 60)
     .toString()
     .padStart(2, "0")}:${Math.floor(sec % 60)
-    .toString()
-    .padStart(2, "0")}`;
+      .toString()
+      .padStart(2, "0")}`;
 
 /**
  * The meeting transcript: a running, read-only record of who said what, with the time. MetaMate's
