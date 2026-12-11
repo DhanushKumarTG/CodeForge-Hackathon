@@ -28,6 +28,7 @@ import { Route as MmMeetingTokenRouteImport } from './routes/_mm.meeting.$token'
 import { Route as MmAppCallsIndexRouteImport } from './routes/_mm.app.calls.index'
 import { Route as MmAppCallsCallIdRouteImport } from './routes/_mm.app.calls.$callId'
 import { Route as MmAppHandoffHandoffIdRouteImport } from './routes/_mm.app.handoff.$handoffId'
+import { Route as MmMeetingNewProductIdRouteImport } from './routes/_mm.meeting.new.$productId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -123,6 +124,11 @@ const MmAppHandoffHandoffIdRoute = MmAppHandoffHandoffIdRouteImport.update({
   path: '/handoff/$handoffId',
   getParentRoute: () => MmAppRoute,
 } as any)
+const MmMeetingNewProductIdRoute = MmMeetingNewProductIdRouteImport.update({
+  id: '/meeting/new/$productId',
+  path: '/meeting/new/$productId',
+  getParentRoute: () => MmRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -142,6 +148,7 @@ export interface FileRoutesByFullPath {
   '/demo/': typeof MmDemoIndexRoute
   '/app/calls/$callId': typeof MmAppCallsCallIdRoute
   '/app/handoff/$handoffId': typeof MmAppHandoffHandoffIdRoute
+  '/meeting/new/$productId': typeof MmMeetingNewProductIdRoute
   '/app/calls/': typeof MmAppCallsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -161,6 +168,7 @@ export interface FileRoutesByTo {
   '/demo': typeof MmDemoIndexRoute
   '/app/calls/$callId': typeof MmAppCallsCallIdRoute
   '/app/handoff/$handoffId': typeof MmAppHandoffHandoffIdRoute
+  '/meeting/new/$productId': typeof MmMeetingNewProductIdRoute
   '/app/calls': typeof MmAppCallsIndexRoute
 }
 export interface FileRoutesById {
@@ -183,6 +191,7 @@ export interface FileRoutesById {
   '/_mm/demo/': typeof MmDemoIndexRoute
   '/_mm/app/calls/$callId': typeof MmAppCallsCallIdRoute
   '/_mm/app/handoff/$handoffId': typeof MmAppHandoffHandoffIdRoute
+  '/_mm/meeting/new/$productId': typeof MmMeetingNewProductIdRoute
   '/_mm/app/calls/': typeof MmAppCallsIndexRoute
 }
 export interface FileRouteTypes {
@@ -205,6 +214,7 @@ export interface FileRouteTypes {
     | '/demo/'
     | '/app/calls/$callId'
     | '/app/handoff/$handoffId'
+    | '/meeting/new/$productId'
     | '/app/calls/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -224,6 +234,7 @@ export interface FileRouteTypes {
     | '/demo'
     | '/app/calls/$callId'
     | '/app/handoff/$handoffId'
+    | '/meeting/new/$productId'
     | '/app/calls'
   id:
     | '__root__'
@@ -245,6 +256,7 @@ export interface FileRouteTypes {
     | '/_mm/demo/'
     | '/_mm/app/calls/$callId'
     | '/_mm/app/handoff/$handoffId'
+    | '/_mm/meeting/new/$productId'
     | '/_mm/app/calls/'
   fileRoutesById: FileRoutesById
 }
@@ -388,6 +400,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MmAppHandoffHandoffIdRouteImport
       parentRoute: typeof MmAppRoute
     }
+    '/_mm/meeting/new/$productId': {
+      id: '/_mm/meeting/new/$productId'
+      path: '/meeting/new/$productId'
+      fullPath: '/meeting/new/$productId'
+      preLoaderRoute: typeof MmMeetingNewProductIdRouteImport
+      parentRoute: typeof MmRoute
+    }
   }
 }
 
@@ -428,6 +447,7 @@ interface MmRouteChildren {
   MmDemoTokenRoute: typeof MmDemoTokenRoute
   MmMeetingTokenRoute: typeof MmMeetingTokenRoute
   MmDemoIndexRoute: typeof MmDemoIndexRoute
+  MmMeetingNewProductIdRoute: typeof MmMeetingNewProductIdRoute
 }
 
 const MmRouteChildren: MmRouteChildren = {
@@ -437,6 +457,7 @@ const MmRouteChildren: MmRouteChildren = {
   MmDemoTokenRoute: MmDemoTokenRoute,
   MmMeetingTokenRoute: MmMeetingTokenRoute,
   MmDemoIndexRoute: MmDemoIndexRoute,
+  MmMeetingNewProductIdRoute: MmMeetingNewProductIdRoute,
 }
 
 const MmRouteWithChildren = MmRoute._addFileChildren(MmRouteChildren)

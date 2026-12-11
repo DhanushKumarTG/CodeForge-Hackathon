@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { AuthUser } from '../../common/decorators';
-import { PERMISSIONS, TOPICS } from '../../common/permissions';
+import { canGrant, PERMISSIONS, Permission, TOPICS } from '../../common/permissions';
 import { AuditService } from '../audit/audit.service';
 
 export const roleSchema = z.object({
@@ -116,7 +116,7 @@ export class RolesService {
 
   /** Nobody can hand out a permission they do not hold themselves. */
   private assertCanGrant(actor: AuthUser, perms: string[]): void {
-    const missing = perms.filter((p) => !actor.permissions.includes(p as never));
+    const missing = perms.filter((p) => !canGrant(actor.permissions, p as Permission));
     if (missing.length) throw new ForbiddenException(`You cannot grant permissions you do not have: ${missing.join(', ')}`);
   }
 }

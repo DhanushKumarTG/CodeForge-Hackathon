@@ -142,6 +142,18 @@ export class MeetingsService {
     return session;
   }
 
+  private isAppOrigin(origin: string | undefined): boolean {
+    if (!origin) return false;
+    if ((this.cfg.corsOrigins ?? []).includes(origin)) return true;
+    const publicAppUrl = this.cfg.get('PUBLIC_APP_URL');
+    if (!publicAppUrl) return false;
+    try {
+      return new URL(publicAppUrl).origin === origin;
+    } catch {
+      return false;
+    }
+  }
+
   async createFromWebsite(productId: string, origin: string | undefined) {
     const host = browserOriginHost(origin);
     if (!host)
@@ -154,6 +166,7 @@ export class MeetingsService {
     const product = rows[0];
     if (!product) throw new NotFoundException('Project not found');
     if (
+      !this.isAppOrigin(origin) &&
       !productAllowsOrigin(
         host,
         product.url as string,
