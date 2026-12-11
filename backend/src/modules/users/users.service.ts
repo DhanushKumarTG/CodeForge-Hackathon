@@ -5,7 +5,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { AppConfig } from '../../config/app-config.service';
 import { hashPassword } from '../../common/crypto';
 import { AuthUser } from '../../common/decorators';
-import { Permission } from '../../common/permissions';
+import { canGrant, Permission } from '../../common/permissions';
 import { isWithinWorkingHours } from '../../common/time';
 import { AuditService } from '../audit/audit.service';
 import { CreateUserDto, UpdateUserDto } from './users.dto';
@@ -237,7 +237,7 @@ export class UsersService {
     if (roles.length !== unique.length) throw new BadRequestException('One of the chosen roles does not exist');
     for (const r of roles) {
       if (r.key === 'owner' && !actor.roleKeys.includes('owner')) throw new ForbiddenException('Only an Owner can assign the Owner role');
-      const missing = (r.permissions as string[]).filter((p) => !actor.permissions.includes(p as Permission));
+      const missing = (r.permissions as string[]).filter((p) => !canGrant(actor.permissions, p as Permission));
       if (missing.length) throw new ForbiddenException(`You cannot assign the ${r.key} role because it grants permissions you do not have`);
     }
     return roles;
