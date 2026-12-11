@@ -3,6 +3,26 @@ import type { DemoState } from "@/lib/types";
 /** One place that talks to the backend. Every screen goes through `api`. */
 export const BASE = (import.meta.env["VITE_API_URL"] as string | undefined) ?? "/api";
 export const API_BASE_URL = BASE;
+export const PUBLIC_API_URL =
+  (import.meta.env["VITE_API_PUBLIC_URL"] as string | undefined)?.trim() || "";
+
+/** Single frontend link that creates a new demo meeting session and joins it in the same flow. */
+export function publicMeetingDemoLink(productId: string, origin = ""): string {
+  const base = origin.replace(/\/+$/, "");
+  return `${base}/meeting/new/${productId}`;
+}
+
+/** Absolute endpoint URL for creating a new demo meeting session from an external landing page. */
+export function publicMeetingCreateUrl(productId: string, origin = ""): string {
+  const rawBase = PUBLIC_API_URL || BASE;
+  const base = /^https?:\/\//i.test(rawBase)
+    ? rawBase.replace(/\/+$/, "")
+    : `${origin.replace(/\/+$/, "")}${rawBase.startsWith("/") ? "" : "/"}${rawBase}`.replace(
+        /\/+$/,
+        "",
+      );
+  return `${base}/meeting/create/${productId}`;
+}
 export const POLL_MS = Number(import.meta.env["VITE_POLL_MS"] ?? 2000);
 export const DEFAULT_PRODUCT =
   (import.meta.env["VITE_DEFAULT_PRODUCT"] as string | undefined) ?? "";

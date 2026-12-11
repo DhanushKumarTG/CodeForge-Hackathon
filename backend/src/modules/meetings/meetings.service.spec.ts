@@ -1,4 +1,4 @@
-import { GoneException } from '@nestjs/common';
+import { ForbiddenException, GoneException } from '@nestjs/common';
 import { TokenVerifier } from 'livekit-server-sdk';
 import { DataSource } from 'typeorm';
 import { AppConfig } from '../../config/app-config.service';
@@ -94,5 +94,65 @@ describe('roomMetadata', () => {
 
   it('works for a product that has not been learned yet', () => {
     expect(JSON.parse(roomMetadata({ name: 'New', url: 'https://new.example', product_map: null })).features).toEqual([]);
+  });
+});
+
+describe('MeetingsService.createFromWebsite', () => {
+  it('rejects origins outside the product allowlist and app origin', async () => {
+    const ds = {
+      query: jest.fn().mockResolvedValueOnce([
+        {
+          id: 'product-id',
+          name: 'Demo',
+          url: 'https://demo.example',
+          product_map: null,
+          entity_id: 'entity-id',
+          allowed_domains: [],
+        },
+      ]),
+    } as unknown as DataSource;
+    const appCfg = {
+      corsOrigins: ['https://app.metamate.example'],
+      get: (key: string) =>
+        ({
+          PUBLIC_APP_URL: 'https://app.metamate.example',
+        })[key],
+    } as AppConfig;
+    const service = new MeetingsService(ds, appCfg);
+
+    await expect(
+      service.createFromWebsite('product-id', 'https://untrusted.example'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('accepts requests from the configured app origin so the single demo link works for visitors', async () => {
+    const ds = {
+      query: jest.fn().mockResolvedValueOnce([
+        {
+          id: 'product-id',
+          name: 'Demo',
+          url: 'https://demo.example',
+          product_map: null,
+          entity_id: 'entity-id',
+          allowed_domains: [],
+        },
+      ]),
+    } as unknown as DataSource;
+    const appCfg = {
+      corsOrigins: ['https://app.metamate.example'],
+      get: (key: string) =>
+        ({
+          PUBLIC_APP_URL: 'https://app.metamate.example',
+        })[key],
+    } as AppConfig;
+    const service = new MeetingsService(ds, appCfg);
+    const createSessionSpy = jest
+      .spyOn(service as unknown as { createSession: (...args: unknown[]) => Promise<unknown> }, 'createSession')
+      .mockResolvedValueOnce({ id: 'session-1', joinUrl: 'https://app.metamate.example/meeting/tok' });
+
+    await expect(
+      service.createFromWebsite('product-id', 'https://app.metamate.example'),
+    ).resolves.toEqual({ id: 'session-1', joinUrl: 'https://app.metamate.example/meeting/tok' });
+    expect(createSessionSpy).toHaveBeenCalledTimes(1);
   });
 });

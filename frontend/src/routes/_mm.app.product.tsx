@@ -25,6 +25,7 @@ import AutorenewIcon from "@mui/icons-material/Autorenew";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import BarChartOutlinedIcon from "@mui/icons-material/BarChartOutlined";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import ErrorIcon from "@mui/icons-material/Error";
 import FilterAltOutlinedIcon from "@mui/icons-material/FilterAltOutlined";
 import GroupAddOutlinedIcon from "@mui/icons-material/GroupAddOutlined";
@@ -38,7 +39,7 @@ import RouteOutlinedIcon from "@mui/icons-material/RouteOutlined";
 import VerifiedOutlinedIcon from "@mui/icons-material/VerifiedOutlined";
 import ViewKanbanOutlinedIcon from "@mui/icons-material/ViewKanbanOutlined";
 import WebOutlinedIcon from "@mui/icons-material/WebOutlined";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, publicMeetingDemoLink } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateOnly, initials, SCREEN_LABEL } from "@/lib/format";
 import type { LearnStage, Product } from "@/lib/types";
@@ -110,6 +111,75 @@ function ScreenPath({ steps }: { steps: string[] }) {
         </Stack>
       ))}
     </Stack>
+  );
+}
+
+function DemoEmbedSection({ product }: { product: Product }) {
+  const toast = useToast();
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const demoLinkUrl = publicMeetingDemoLink(product.id, origin);
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(demoLinkUrl);
+      toast("Demo link copied");
+    } catch {
+      toast("Could not copy demo link", "error");
+    }
+  };
+
+  return (
+    <Section
+      title="Embed on your landing page"
+      subtitle="Use this single link in your View Demo button. Each visit starts a new meeting session and joins it automatically."
+      action={
+        <Button
+          component={AppLink}
+          to="/meeting/new/$productId"
+          params={{ productId: product.id }}
+          target="_blank"
+          size="small"
+          variant="outlined"
+          startIcon={<OpenInNewIcon />}
+        >
+          Open demo link
+        </Button>
+      }
+    >
+      <Stack spacing={2}>
+        <Box>
+          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 0.75 }}>
+            <Typography variant="overline" color="text.secondary">
+              Product demo link
+            </Typography>
+            <Button size="small" startIcon={<ContentCopyIcon />} onClick={() => void copyLink()}>
+              Copy link
+            </Button>
+          </Stack>
+          <Box
+            component="pre"
+            sx={{
+              m: 0,
+              p: 1.5,
+              borderRadius: 1,
+              bgcolor: "action.hover",
+              fontFamily: "monospace",
+              fontSize: "0.8125rem",
+              overflowX: "auto",
+              whiteSpace: "pre-wrap",
+              wordBreak: "break-all",
+            }}
+          >
+            {demoLinkUrl}
+          </Box>
+        </Box>
+
+        <Typography variant="caption" color="text.secondary">
+          Opening this link automatically calls the session-creation API and routes the visitor
+          straight into the new meeting room.
+        </Typography>
+      </Stack>
+    </Section>
   );
 }
 
@@ -495,6 +565,7 @@ function ProductPage() {
                     </Grid>
                   </Grid>
                 </Section>
+                <DemoEmbedSection product={p} />
               </Stack>
             </Grid>
 
