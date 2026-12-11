@@ -1,5 +1,13 @@
 import { SAMPLE_MAP } from '../products/sample-map';
-import { RuleBasedBrain, isNo, isYes, matchFeature } from './agent-brain';
+import {
+  RuleBasedBrain,
+  agentPromisedImmediateInvite,
+  handoffTopicFromText,
+  isNo,
+  isYes,
+  matchFeature,
+  wantsTeammateNow,
+} from './agent-brain';
 
 const brain = new RuleBasedBrain();
 const run = (text: string, extra = {}) =>
@@ -34,6 +42,12 @@ describe('RuleBasedBrain', () => {
     expect(isYes('Yes please')).toBe(true);
     expect(isNo('not now')).toBe(true);
     expect(isYes('no')).toBe(false);
+  });
+  it('detects direct human requests', () => {
+    expect(handoffTopicFromText('Can you add a sales person to the call?')).toBe('pricing');
+    expect(wantsTeammateNow('Please add a sales rep', false)).toBe(true);
+    expect(wantsTeammateNow('What about reminders?', false)).toBe(false);
+    expect(agentPromisedImmediateInvite("I'll forward this request to the team.")).toBe(true);
   });
   it('matches nothing for gibberish', () => {
     expect(matchFeature('zzz qqq', SAMPLE_MAP)).toBeNull();
