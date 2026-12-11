@@ -1,4 +1,17 @@
-import { Body, Controller, Get, Header, HttpCode, Param, Post, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { Public } from '../../common/decorators';
 import { Strict } from '../../common/throttle';
@@ -68,6 +81,21 @@ export class DemoController {
   @Header('Cache-Control', 'no-store')
   frame(@Param('token', tokenPipe) t: string, @Query('screen') screen?: string) {
     return this.engine.frame(t, (screen ?? '/').slice(0, 300));
+  }
+
+  @Get(':token/tts/:id')
+  @Header('Cache-Control', 'no-store')
+  tts(@Param('token', tokenPipe) t: string, @Param('id') id: string) {
+    return this.engine.tts(t, id);
+  }
+
+  @Post(':token/audio')
+  @HttpCode(200)
+  @Strict()
+  @UseInterceptors(FileInterceptor('audio', { limits: { fileSize: 4_000_000 } }))
+  hear(@Param('token', tokenPipe) t: string, @UploadedFile() file?: { buffer: Buffer; mimetype: string }) {
+    if (!file?.buffer?.length) throw new BadRequestException('No audio was uploaded');
+    return this.engine.hear(t, file.buffer, file.mimetype || 'audio/webm');
   }
 
   @Post(':token/start')

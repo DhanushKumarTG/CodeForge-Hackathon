@@ -1,3 +1,5 @@
+import type { DemoState } from "@/lib/types";
+
 /** One place that talks to the backend. Every screen goes through `api`. */
 export const BASE = (import.meta.env["VITE_API_URL"] as string | undefined) ?? "/api";
 export const API_BASE_URL = BASE;
@@ -48,3 +50,23 @@ export const api = {
 
 export const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : "Something went wrong";
+
+export const demoFrameUrl = (token: string, frameAt: number | null) =>
+  `${BASE}/demo/${encodeURIComponent(token)}/frame${frameAt ? `?t=${frameAt}` : ""}`;
+
+export const demoTtsUrl = (token: string, id: string) =>
+  `${BASE}/demo/${encodeURIComponent(token)}/tts/${encodeURIComponent(id)}`;
+
+export async function uploadDemoAudio(token: string, blob: Blob): Promise<DemoState> {
+  const body = new FormData();
+  body.append("audio", blob, "speech.webm");
+  const res = await fetch(`${BASE}/demo/${encodeURIComponent(token)}/audio`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "x-metamate-client": "web" },
+    body,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(data?.message ?? "Could not send audio", res.status);
+  return data as DemoState;
+}

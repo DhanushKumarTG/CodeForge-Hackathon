@@ -8,8 +8,11 @@ import { randomToken } from '../../common/crypto';
 import { AuthUser } from '../../common/decorators';
 import { TOPIC_LABELS, Topic } from '../../common/permissions';
 import { AuditService } from '../audit/audit.service';
+import { decryptSecret } from '../../common/crypto';
 import { ChatTurn, isNo, isYes } from '../agent/agent-brain';
 import { AgentService } from '../agent/agent.service';
+import { fastCommand } from '../agent/fast-command';
+import { AgentRuntimeService } from '../agent/runtime.service';
 import { RemoteView } from './remote-view.service';
 import { StreamableFile } from '@nestjs/common';
 import { screensForMap } from '../products/screens';
@@ -36,7 +39,7 @@ const PROSPECT_TYPES = new Set(['agent_said', 'prospect_said', 'teammate_said', 
 const CALL_SELECT = `
   select c.*, p.name as product_name, p.url as product_url, p.product_map, p.demo_username, p.demo_secret_enc, p.allowed_domains, e.name as entity_name, e.slug as entity_slug,
          e.timezone as e_tz, to_char(e.work_start,'HH24:MI') as e_ws, to_char(e.work_end,'HH24:MI') as e_we,
-         dr.expires_at as link_expires_at
+         dr.expires_at as link_expires_at, dr.token as request_token
   from calls c
   join products p on p.id = c.product_id
   join entities e on e.id = c.entity_id
@@ -56,6 +59,7 @@ export class CallEngine {
     private readonly audit: AuditService,
     private readonly agent: AgentService,
     private readonly remote: RemoteView,
+    private readonly runtime: AgentRuntimeService,
   ) {}
 
   // ---------------------------------------------------------------- loading
@@ -76,6 +80,23 @@ export class CallEngine {
 
   private atSec(c: Row): number {
     return c.started_at ? Math.max(0, Math.floor((Date.now() - new Date(c.started_at).getTime()) / 1000)) : 0;
+  }
+
+  private async bootRuntime(c: Row): Promise<void> {
+    let password: string | null = null;
+    try {
+      if (c.demo_secret_enc) password = decryptSecret(c.demo_secret_enc, this.cfg.get('SECRETS_KEY'));
+    } catch {
+      password = null;
+    }
+    await this.runtime.attach({
+      callId: c.id,
+      productName: c.product_name,
+      productUrl: c.product_url,
+      productMap: c.product_map,
+      demoUsername: c.demo_username,
+      demoPassword: password,
+    });
   }
 
   private async add(c: Row, type: string, body: string, extra: { topic?: string | null; screen?: string | null; meta?: Record<string, unknown> } = {}): Promise<number> {
@@ -146,7 +167,18 @@ export class CallEngine {
    * demo call that lets MetaMate talk and show the product inside it. Joining the room is the prospect's
    * acceptance of the AI notice, which the join screen shows.
    */
-  async startForMeeting(target: { workspace: string; productId: string }, name: string) {
+  async startForMeeting(
+    target: { workspace: string; productId: string; meetingId?: string; callId?: string | null },
+    name: string,
+  ) {
+    if (target.callId) {
+      const rows: Row[] = await this.ds.query(`${CALL_SELECT} where c.id = $1`, [target.callId]);
+      const existing = rows[0];
+      if (existing?.request_token) {
+        await this.start(existing.request_token, true);
+        return { token: existing.request_token as string };
+      }
+    }
     const { token } = await this.createRequest({
       workspace: target.workspace,
       productId: target.productId,
@@ -155,6 +187,10 @@ export class CallEngine {
       mode: 'team',
     });
     await this.start(token, true);
+    if (target.meetingId) {
+      const call = await this.loadByToken(token);
+      await this.ds.query(`update meeting_sessions set call_id = $1 where id = $2`, [call.id, target.meetingId]);
+    }
     return { token };
   }
 
@@ -188,7 +224,7 @@ export class CallEngine {
   /** Real products are shown live in the window; the built-in sample uses the drawn screens. */
   private live(c: Row): { url: string; screens: { key: string; label: string }[] } | null {
     const map = (c.product_map ?? {}) as { source?: string; features?: { name: string; screen?: string }[] };
-    if (map.source !== 'crawled') return null;
+    if (map.source !== 'crawled' && map.source !== 'learned') return null;
     const screens = (map.features ?? []).filter((f) => f.screen).map((f) => ({ key: f.screen as string, label: f.name }));
     return { url: c.product_url as string, screens };
   }
@@ -209,11 +245,29 @@ export class CallEngine {
   async frame(token: string, screen: string): Promise<StreamableFile> {
     const c = await this.loadByToken(token);
     if (c.status !== 'live') throw new ConflictException('The demo is not live');
+    const liveNav = this.runtime.frame(c.id);
+    if (liveNav) return new StreamableFile(liveNav.buf, { type: liveNav.mime });
     if (!this.live(c) || !this.remote.canShow(c)) throw new NotFoundException('This product is not shown through a signed-in window');
     // Only screens the agent learned (or the home page) can be opened, so the link cannot be used to browse anywhere else.
     const known = new Set(this.screensOf(c).map((s) => s.key));
     const path = known.has(screen) && screen.startsWith('/') ? screen : '/';
     return new StreamableFile(await this.remote.frame(c.id, c, path), { type: 'image/jpeg' });
+  }
+
+  async tts(token: string, id: string): Promise<StreamableFile> {
+    const c = await this.loadByToken(token);
+    const audio = this.runtime.ttsAudio(c.id, id);
+    if (!audio) throw new NotFoundException('No speech audio yet');
+    return new StreamableFile(audio.buf, { type: audio.mime, disposition: 'inline' });
+  }
+
+  async hear(token: string, buf: Buffer, mime: string) {
+    const c = await this.loadByToken(token);
+    if (c.status !== 'live') throw new ConflictException('The demo is not live');
+    await this.bootRuntime(c);
+    const text = await this.runtime.transcribe(c.id, buf, mime);
+    if (!text) return this.state(token);
+    return this.message(token, text);
   }
 
   /** Everything the prospect screen needs. Safe to poll. */
@@ -255,7 +309,12 @@ export class CallEngine {
         startedAt: c.started_at ? new Date(c.started_at).toISOString() : null,
         endedAt: c.ended_at ? new Date(c.ended_at).toISOString() : null,
       },
-      product: { name: c.product_name as string, url: this.live(c)?.url ?? null, remote: !!this.live(c) && this.remote.canShow(c) },
+      product: {
+        name: c.product_name as string,
+        url: this.live(c)?.url ?? null,
+        remote: (!!this.live(c) && this.remote.canShow(c)) || this.runtime.snapshot(c.id).hasFrame,
+      },
+      agent: this.runtime.snapshot(c.id),
       entity: { name: c.entity_name as string },
       screen: this.currentScreen(events),
       screens: this.screensOf(c),
@@ -302,16 +361,20 @@ export class CallEngine {
         c.started_at = started.started_at;
         const first = (c.product_map?.features ?? [])[0];
         const name = String(c.prospect_name).split(' ')[0];
+        const greeting = `Hi ${name}, I’m MetaMate, an AI assistant for ${c.entity_name}. I’ll show you ${c.product_name} on screen and answer your questions. If something needs a person, I’ll bring in the right teammate.${first ? ` Let’s start with ${first.name.toLowerCase()}.` : ''}`;
         await this.add(c, 'note', 'AI notice accepted by the prospect', { meta: { consent: true } });
-        await this.add(
-          c,
-          'agent_said',
-          `Hi ${name}, I’m MetaMate, an AI assistant for ${c.entity_name}. I’ll show you ${c.product_name} on screen and answer your questions. If something needs a person, I’ll bring in the right teammate.${first ? ` Let’s start with ${first.name.toLowerCase()}.` : ''}`,
-          { meta: { intent: 'greeting' } },
-        );
+        await this.add(c, 'agent_said', greeting, { meta: { intent: 'greeting' } });
         await this.add(c, 'action', first ? `Opens ${first.name}` : 'Opens the product', { screen: first?.screen ?? 'board' });
+        void this.bootRuntime(c)
+          .then(async () => {
+            await this.runtime.announce(c.id, greeting);
+            if (first?.screen) await this.runtime.show(c.id, first.screen as string);
+          })
+          .catch((e: Error) => this.log.warn(`Live navigator: ${e.message}`));
         if (this.live(c) && this.remote.canShow(c)) this.remote.warm(c.id, c);
       }
+    } else if (c.status === 'live') {
+      void this.bootRuntime(c).catch((e: Error) => this.log.warn(`Live navigator: ${e.message}`));
     }
     return this.state(token);
   }
@@ -323,6 +386,13 @@ export class CallEngine {
     c = await this.loadByToken(token);
 
     await this.add(c, 'prospect_said', text);
+    await this.bootRuntime(c);
+    const cmd = fastCommand(text);
+    if (cmd === 'pause' || cmd === 'stop' || cmd === 'resume' || cmd === 'quit') {
+      const out = await this.runtime.command(c.id, cmd);
+      for (const r of out.replies) await this.add(c, 'agent_said', r, { meta: { intent: out.intent } });
+      return this.state(token);
+    }
     const events = await this.events(c.id);
     const active = await this.activeHandoff(c.id);
     if (active?.status === 'joined') return this.state(token);
@@ -382,6 +452,12 @@ export class CallEngine {
       );
     }
     for (const r of replies) await this.add(c, 'agent_said', r, { meta: { intent: out.intent, ...(out.trace ? { trace: out.trace } : {}) } });
+    const shown = out.events.find((ev) => ev.type === 'action' && ev.screen);
+    if (shown && 'screen' in shown && shown.screen) {
+      void this.runtime.show(c.id, shown.screen).catch((e: Error) => this.log.warn(`Show screen: ${e.message}`));
+    }
+    const spoken = replies.filter(Boolean).join(' ');
+    if (spoken) void this.runtime.announce(c.id, spoken).catch(() => undefined);
     if (canOffer && out.offer) {
       await this.add(c, 'handoff', `Offered to bring in ${roleNames[out.offer.topic] ?? 'a teammate'}`, { topic: out.offer.topic, meta: { stage: 'offered', topic: out.offer.topic } });
     }
@@ -392,6 +468,7 @@ export class CallEngine {
     const c = await this.loadByToken(token);
     if (c.status === 'ended') return this.state(token);
     void this.remote.close(c.id);
+    void this.runtime.close(c.id);
     if (c.status === 'lobby') {
       await this.ds.query(`update calls set status = 'ended', ended_at = now(), duration_sec = 0, summary = 'The prospect left before the demo started.' where id = $1`, [c.id]);
       return this.state(token);

@@ -74,6 +74,21 @@ export const envSchema = z.object({
   CRAWLER_BROWSER_PATH: z.string().default(''),
   CRAWLER_NAV_TIMEOUT_MS: z.coerce.number().int().min(1000).default(15000),
 
+  /** Live demo operator: Playwright session that walks the approved product map. */
+  AGENT_NAVIGATOR_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  AGENT_HEADLESS: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  AGENT_BROWSER_CHANNEL: z.string().default(''),
+  OPENAI_API_KEY: z.string().default(''),
+  GROQ_API_KEY: z.string().default(''),
+  ELEVENLABS_API_KEY: z.string().default(''),
+  ELEVENLABS_MODEL: z.string().default('eleven_turbo_v2_5'),
+  TTS_PROVIDER: z.string().default(''),
+  TTS_MODEL: z.string().default('elevenlabs/eleven-v4-turbo'),
+  TTS_VOICE: z.string().default('george'),
+  OPENAI_TTS_MODEL: z.string().default('gpt-4o-mini-tts'),
+  OPENAI_TTS_VOICE: z.string().default('alloy'),
+  STT_MODEL: z.string().default(''),
+
   SEED_ENTITY_SLUG: z.string().default('tasknest'),
   SEED_ENTITY_NAME: z.string().default('TaskNest Pvt Ltd'),
   SEED_ENTITY_WEBSITE: z.string().default('https://tasknest.example'),

@@ -15,6 +15,7 @@
     "migrate": "ts-node src/database/cli/migrate.ts",
     "seed": "ts-node src/database/cli/seed.ts",
     "seed:users": "ts-node src/database/cli/seed-users.ts",
+    "seed:company": "ts-node src/database/cli/seed-company.ts",
     "db:reset": "ts-node src/database/cli/reset.ts",
     "test": "jest",
     "test:e2e": "jest --config test/jest-e2e.json --runInBand"
@@ -32,6 +33,7 @@
     "dotenv": "^17.4.1",
     "helmet": "^8.1.0",
     "livekit-server-sdk": "^2.20.2",
+    "playwright": "^1.58.0",
     "pg": "^8.16.3",
     "puppeteer-core": "^26.1.0",
     "reflect-metadata": "^0.2.2",

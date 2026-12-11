@@ -118,10 +118,10 @@ export interface LearnProgress {
 }
 
 export interface ProductMap {
-  source?: 'crawled' | 'sample';
+  source?: 'crawled' | 'sample' | 'learned';
   pagesVisited?: number;
-  features?: { name: string; purpose: string; screen?: string; keywords: string[] }[];
-  workflows?: { name: string; steps: string[] }[];
+  features?: { name: string; purpose: string; screen?: string; navLabel?: string; keywords: string[] }[];
+  workflows?: { id?: string; name: string; steps: string[]; status?: 'passed' | 'failed' | 'avoid' }[];
   vocabulary?: { use: string; avoid: string }[];
   avoid?: string[];
 }

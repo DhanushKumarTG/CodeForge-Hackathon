@@ -257,6 +257,20 @@ export interface DemoState {
     endedAt: string | null;
   };
   product: { name: string; url: string | null; remote?: boolean };
+  agent?: {
+    status: string;
+    speaking: boolean;
+    paused: boolean;
+    navigatorReady: boolean;
+    hasFrame: boolean;
+    frameAt: number | null;
+    ttsId: string | null;
+    lastSpoken: string | null;
+    lastError: string | null;
+    presenter: "llm" | "rules";
+    stt: boolean;
+    tts: boolean;
+  };
   entity: { name: string };
   screen: string;
   screens: { key: string; label: string }[];

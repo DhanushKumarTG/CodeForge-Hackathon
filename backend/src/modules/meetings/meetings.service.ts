@@ -219,7 +219,7 @@ export class MeetingsService {
   /** Which company and product a meeting link belongs to, so the AI presenter can join the same demo. */
   async agentTarget(token: string) {
     const rows: Row[] = await this.ds.query(
-      `select ms.status, ms.product_id, e.slug
+      `select ms.id, ms.status, ms.product_id, ms.call_id, e.slug
        from meeting_sessions ms join entities e on e.id = ms.entity_id
        where ms.token_hash = $1`,
       [hashToken(token)],
@@ -227,7 +227,12 @@ export class MeetingsService {
     const row = rows[0];
     if (!row) throw new NotFoundException('Meeting link not found');
     if (row.status === 'ended') throw new GoneException('This meeting has ended');
-    return { productId: row.product_id as string, workspace: row.slug as string };
+    return {
+      meetingId: row.id as string,
+      productId: row.product_id as string,
+      workspace: row.slug as string,
+      callId: (row.call_id as string | null) ?? null,
+    };
   }
 
   async join(token: string, name: string) {

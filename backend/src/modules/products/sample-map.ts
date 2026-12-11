@@ -17,9 +17,9 @@ export const SAMPLE_MAP: ProductMap = {
     { name: 'Reports', purpose: 'See how many deliveries closed on time, by team and by week.', screen: 'reports', keywords: ['report', 'reports', 'analytics', 'dashboard', 'metrics', 'kpi'] },
   ],
   workflows: [
-    { name: 'Add a delivery, assign it and set a reminder', steps: ['Open the board', 'Add a card', 'Assign it to the dispatch team', 'Set a reminder'] },
-    { name: 'Filter by my team', steps: ['Open the board', 'Choose the team filter', 'See only that team’s cards'] },
-    { name: 'Send for approval and approve', steps: ['Open a card', 'Send for approval', 'Manager approves', 'Card closes'] },
+    { id: 'add-delivery', name: 'Add a delivery, assign it and set a reminder', steps: ['Open the board', 'Add a card', 'Assign it to the dispatch team', 'Set a reminder'] },
+    { id: 'filter-team', name: 'Filter by my team', steps: ['Open the board', 'Choose the team filter', 'See only that team’s cards'] },
+    { id: 'send-for-approval', name: 'Send for approval and approve', steps: ['Open a card', 'Send for approval', 'Manager approves', 'Card closes'] },
   ],
   vocabulary: [
     { use: 'card', avoid: 'ticket' },

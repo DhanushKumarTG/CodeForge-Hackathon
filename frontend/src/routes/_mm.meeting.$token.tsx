@@ -44,6 +44,7 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { AgentChat, useMeetingAgent, type MeetingAgent } from "@/components/app/call/MeetingAgent";
+import { useAgentVoice } from "@/hooks/use-agent-media";
 import { RemoteImage } from "@/components/app/ScreenRenderer";
 import { ErrorState } from "@/components/app/ui";
 
@@ -816,6 +817,11 @@ function ConnectedMeeting({
   }, []);
   const embedUrl = safeHttpUrl(demoUrl);
   const agent = useMeetingAgent(meetingToken, visitorName, callFromForm);
+  useAgentVoice(
+    agent.callToken ?? "",
+    agent.state?.agent,
+    Boolean(agent.callToken) && agent.state?.call.status === "live",
+  );
   const [remoteBroken, setRemoteBroken] = useState(false);
   // Where the presenter says the demo is. A product shown through the server browser is a picture; any other
   // product is the page itself, opened at that screen.

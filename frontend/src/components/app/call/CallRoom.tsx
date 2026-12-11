@@ -35,6 +35,7 @@ import VolumeOffIcon from "@mui/icons-material/VolumeOff";
 import VolumeUpIcon from "@mui/icons-material/VolumeUp";
 import { clock, dateTime, initials, SCREEN_LABEL } from "@/lib/format";
 import type { DemoState } from "@/lib/types";
+import { useAgentVoice } from "@/hooks/use-agent-media";
 import { ChatLog } from "../ChatLog";
 import { ProductWindow } from "../ScreenRenderer";
 import { Logo } from "../ui";
@@ -230,7 +231,11 @@ function Room({ s, elapsed, busy, onSend, onEnd, ending, setEnding, endPending, 
     () => s.events.filter((e) => e.type === "agent_said").map((e) => ({ id: e.id, text: e.body })),
     [s.events],
   );
-  const voice = useCallVoice({ agentLines, onTranscript: (t) => onSend(t) });
+  useAgentVoice(token, s.agent, s.call.status === "live");
+  const voice = useCallVoice({
+    agentLines: s.agent?.tts ? [] : agentLines,
+    onTranscript: (t) => onSend(t),
+  });
 
   const first = s.call.prospectName.split(" ")[0] ?? s.call.prospectName;
   const people: Person[] = [
@@ -240,7 +245,7 @@ function Room({ s, elapsed, busy, onSend, onEnd, ending, setEnding, endPending, 
       name: "MetaMate",
       sub: "AI assistant · presenting",
       micOn: true,
-      speaking: voice.agentSpeaking,
+      speaking: Boolean(s.agent?.speaking || voice.agentSpeaking),
       thinking: busy,
     },
     {
@@ -444,7 +449,7 @@ function Room({ s, elapsed, busy, onSend, onEnd, ending, setEnding, endPending, 
             <ProductWindow
               screen={s.screen}
               url={s.product.url}
-              remoteToken={s.product.remote ? token : undefined}
+              remoteToken={s.product.remote || s.agent?.hasFrame ? token : undefined}
               height="max(300px, calc(100vh - 480px))"
             />
           </Box>
@@ -568,7 +573,7 @@ function Room({ s, elapsed, busy, onSend, onEnd, ending, setEnding, endPending, 
                     aria-live="polite"
                   >
                     <MicIcon sx={{ fontSize: 13, verticalAlign: "-2px", mr: 0.5 }} />
-                    {voice.agentSpeaking
+                    {s.agent?.speaking || voice.agentSpeaking
                       ? "MetaMate is speaking…"
                       : voice.heard
                         ? `Hearing: ${voice.heard}`
