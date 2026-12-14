@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MetaMate — Your demo's best teammate</title>
+    <meta
+      name="description"
+      content="MetaMate is an AI demo agent for B2B: live product demos, consent-based handoffs, and structured insights for sellers and product teams. Built for MetaThon 1.0."
+    />
+    <style>
+      :root {
+        --bg: #101010;
+        --surface: #1a1a1a;
+        --elevated: #232323;
+        --fg: #f6f4ef;
+        --muted: #a0a0a0;
+        --border: #333333;
+        --primary: #c6f432;
+        --on-primary: #101010;
+        --ai: #9b7bf5;
+        --ai-soft: #b9a2ff;
+        --human: #c6f432;
+        --violet: #8b6cf0;
+        --orange: #f5a623;
+        --pink: #f472b6;
+        --blue: #60a5fa;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --radius: 12px;
+        --radius-lg: 20px;
+        --max: 1120px;
+        --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+        --mono: ui-monospace, "Cascadia Code", "Segoe UI Mono", Consolas, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+
+      body {
+        margin: 0;
+        font-family: var(--font);
+        font-weight: 400;
+        font-size: 16px;
+        line-height: 1.55;
+        color: var(--fg);
+        background: var(--bg);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: var(--primary);
+      }
+
+      .skip {
+        position: absolute;
+        left: -9999px;
+        top: 0;
+        background: var(--primary);
+        color: var(--on-primary);
+        padding: 8px 16px;
+        z-index: 100;
+      }
+      .skip:focus {
+        left: 16px;
+        top: 16px;
+      }
+
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        border-bottom: 1px solid var(--border);
+        background: color-mix(in srgb, var(--bg) 88%, transparent);
+        backdrop-filter: blur(10px);
+      }
+
+      .bar {
+        max-width: var(--max);
+        margin: 0 auto;
+        padding: 14px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--fg);
+      }
+
+      .brand-mark {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: var(--primary);
+        display: grid;
+        place-items: center;
+      }
+
+      .brand-mark svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      .brand strong {
+        font-weight: 500;
+        letter-spacing: -0.02em;
+      }
+
+      .brand span {
+        display: block;
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 400;
+      }
+
+      nav ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+      }
+
+      nav a {
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 14px;
+      }
+
+      nav a:hover,
+      nav a:focus-visible {
+        color: var(--fg);
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        border: 1px solid var(--border);
+        color: var(--muted);
+      }
+
+      .pill .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--primary);
+      }
+
+      main {
+        max-width: var(--max);
+        margin: 0 auto;
+        padding: 0 20px 80px;
+      }
+
+      .hero {
+        padding: 48px 0 40px;
+        display: grid;
+        gap: 32px;
+      }
+
+      @media (min-width: 900px) {
+        .hero {
+          grid-template-columns: 1fr 1.05fr;
+          align-items: center;
+          padding: 56px 0 48px;
+        }
+      }
+
+      h1 {
+        margin: 0 0 12px;
+        font-size: clamp(2rem, 4vw, 2.75rem);
+        line-height: 1.12;
+        font-weight: 500;
+        letter-spacing: -0.03em;
+      }
+
+      .lead {
+        margin: 0 0 24px;
+        font-size: 1.125rem;
+        color: var(--muted);
+        max-width: 36em;
+      }
+
+      .cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+      }
+
+      button,
+      .btn {
+        font: inherit;
+        cursor: pointer;
+        border-radius: 10px;
+        padding: 11px 18px;
+        border: 1px solid transparent;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+
+      .btn-primary {
+        background: var(--primary);
+        color: var(--on-primary);
+      }
+
+      .btn-primary:hover,
+      .btn-primary:focus-visible {
+        filter: brightness(1.05);
+      }
+
+      .btn-ghost {
+        background: transparent;
+        border-color: var(--border);
+        color: var(--fg);
+      }
+
+      .btn-ghost:hover,
+      .btn-ghost:focus-visible {
+        border-color: var(--muted);
+      }
+
+      .mock-frame {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+        box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+      }
+
+      .mock-titlebar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--border);
+        background: var(--elevated);
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .mock-dots {
+        display: flex;
+        gap: 5px;
+      }
+
+      .mock-dots i {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        display: block;
+        background: #444;
+      }
+
+      .mock-dots i:nth-child(1) {
+        background: #ff5f57;
+      }
+      .mock-dots i:nth-child(2) {
+        background: #febc2e;
+      }
+      .mock-dots i:nth-child(3) {
+        background: #28c840;
+      }
+
+      .mock-body {
+        padding: 16px;
+        min-height: 320px;
+      }
+
+      section {
+        padding: 48px 0;
+        border-top: 1px solid var(--border);
+      }
+
+      section h2 {
+        margin: 0 0 8px;
+        font-size: 1.5rem;
+        font-weight: 500;
+        letter-spacing: -0.02em;
+      }
+
+      .section-sub {
+        margin: 0 0 28px;
+        color: var(--muted);
+        max-width: 42em;
+      }
+
+      .grid-2 {
+        display: grid;
+        gap: 20px;
+      }
+
+      @media (min-width: 720px) {
+        .grid-2 {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 20px;
+      }
+
+      .card h3 {
+        margin: 0 0 8px;
+        font-size: 1rem;
+        font-weight: 500;
+      }
+
+      .card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      .tag {
+        display: inline-block;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        padding: 3px 8px;
+        border-radius: 6px;
+        margin-bottom: 10px;
+        font-weight: 500;
+      }
+
+      .tag-ai {
+        background: color-mix(in srgb, var(--ai) 22%, transparent);
+        color: var(--ai-soft);
+      }
+
+      .tag-human {
+        background: color-mix(in srgb, var(--human) 18%, transparent);
+        color: var(--human);
+      }
+
+      .tag-sample {
+        background: color-mix(in srgb, var(--orange) 18%, transparent);
+        color: var(--orange);
+      }
+
+      /* Interactive showcase */
+      .showcase {
+        display: grid;
+        gap: 20px;
+      }
+
+      @media (min-width: 900px) {
+        .showcase {
+          grid-template-columns: 220px 1fr;
+          align-items: start;
+        }
+      }
+
+      .step-nav {
+        display: flex;
+        flex-direction: row;
+        gap: 8px;
+        overflow-x: auto;
+        padding-bottom: 4px;
+      }
+
+      @media (min-width: 900px) {
+        .step-nav {
+          flex-direction: column;
+          overflow: visible;
+        }
+      }
+
+      .step-btn {
+        text-align: left;
+        width: 100%;
+        padding: 12px 14px;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--fg);
+        font-size: 13px;
+        cursor: pointer;
+        transition: border-color 0.15s, background 0.15s;
+      }
+
+      .step-btn strong {
+        display: block;
+        font-weight: 500;
+        margin-bottom: 2px;
+      }
+
+      .step-btn span {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .step-btn[aria-current="step"] {
+        border-color: var(--primary);
+        background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+      }
+
+      .stage {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        min-height: 400px;
+        overflow: hidden;
+      }
+
+      .stage-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border);
+        background: var(--elevated);
+      }
+
+      .stage-toolbar label {
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .view-tabs {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+
+      .view-tab {
+        font: inherit;
+        font-size: 12px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--muted);
+        cursor: pointer;
+      }
+
+      .view-tab[aria-selected="true"] {
+        color: var(--fg);
+        border-color: var(--primary);
+      }
+
+      .stage-canvas {
+        padding: 20px;
+        position: relative;
+      }
+
+      .panel {
+        display: none;
+        animation: fade 0.35s ease;
+      }
+
+      .panel.active {
+        display: block;
+      }
+
+      @keyframes fade {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      /* Meeting UI mock */
+      .meeting {
+        display: grid;
+        gap: 12px;
+      }
+
+      @media (min-width: 600px) {
+        .meeting {
+          grid-template-columns: 1.4fr 1fr;
+        }
+      }
+
+      .screen-share {
+        aspect-ratio: 16/10;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 12px;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .tasknest {
+        width: 100%;
+        height: 100%;
+        border-radius: 8px;
+        background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+        font-size: 10px;
+        padding: 10px;
+        display: grid;
+        grid-template-rows: auto 1fr;
+        gap: 8px;
+      }
+
+      .tn-nav {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+
+      .tn-pill {
+        padding: 3px 8px;
+        border-radius: 4px;
+        background: #334155;
+        color: #e2e8f0;
+      }
+
+      .tn-pill.on {
+        background: var(--blue);
+        color: #fff;
+      }
+
+      .tn-highlight {
+        position: absolute;
+        border: 2px solid var(--primary);
+        border-radius: 6px;
+        pointer-events: none;
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 25%, transparent);
+        opacity: 0;
+        transition: opacity 0.4s;
+      }
+
+      .tn-highlight.show {
+        opacity: 1;
+      }
+
+      .tiles {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .tile {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        background: var(--elevated);
+      }
+
+      .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        font-weight: 500;
+        flex-shrink: 0;
+      }
+
+      .avatar-ai {
+        background: color-mix(in srgb, var(--ai) 35%, var(--bg));
+        color: var(--ai-soft);
+      }
+
+      .avatar-human {
+        background: color-mix(in srgb, var(--human) 25%, var(--bg));
+        color: var(--human);
+      }
+
+      .avatar-prospect {
+        background: color-mix(in srgb, var(--blue) 30%, var(--bg));
+        color: var(--blue);
+      }
+
+      .bubble {
+        margin-top: 8px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        font-size: 12px;
+        line-height: 1.45;
+        max-width: 28em;
+      }
+
+      .bubble-ai {
+        background: color-mix(in srgb, var(--ai) 15%, var(--bg));
+        border-left: 3px solid var(--ai);
+      }
+
+      .bubble-human {
+        background: color-mix(in srgb, var(--human) 10%, var(--bg));
+        border-left: 3px solid var(--human);
+      }
+
+      .bubble-prospect {
+        background: var(--elevated);
+        border-left: 3px solid var(--blue);
+      }
+
+      /* Dashboard mock */
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+
+      .stat {
+        padding: 12px;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        background: var(--elevated);
+      }
+
+      .stat em {
+        display: block;
+        font-style: normal;
+        font-size: 22px;
+        font-weight: 500;
+        color: var(--primary);
+      }
+
+      .stat span {
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      table.data {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+
+      table.data th,
+      table.data td {
+        text-align: left;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      table.data th {
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      .status {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+      }
+
+      .status-wait {
+        background: color-mix(in srgb, var(--warning) 20%, transparent);
+        color: var(--warning);
+      }
+
+      .status-live {
+        background: color-mix(in srgb, var(--success) 18%, transparent);
+        color: var(--success);
+      }
+
+      .status-done {
+        background: color-mix(in srgb, var(--muted) 20%, transparent);
+        color: var(--muted);
+      }
+
+      /* Architecture */
+      .arch {
+        display: grid;
+        gap: 16px;
+      }
+
+      .arch-flow {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 8px 12px;
+        padding: 20px;
+        background: var(--elevated);
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+      }
+
+      .arch-node {
+        padding: 10px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        font-size: 13px;
+        text-align: center;
+        min-width: 100px;
+      }
+
+      .arch-node small {
+        display: block;
+        color: var(--muted);
+        font-size: 11px;
+        margin-top: 2px;
+      }
+
+      .arch-arrow {
+        color: var(--muted);
+        font-size: 18px;
+      }
+
+      .modules {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 8px;
+      }
+
+      .mod {
+        font-size: 12px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        font-family: var(--mono);
+      }
+
+      .compare {
+        display: grid;
+        gap: 16px;
+      }
+
+      @media (min-width: 720px) {
+        .compare {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+
+      ul.check {
+        margin: 12px 0 0;
+        padding-left: 1.2em;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      ul.check li {
+        margin: 6px 0;
+      }
+
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 32px 20px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      footer strong {
+        color: var(--fg);
+        font-weight: 500;
+      }
+
+      .progress-line {
+        height: 3px;
+        background: var(--border);
+        border-radius: 2px;
+        margin-top: 16px;
+        overflow: hidden;
+      }
+
+      .progress-line i {
+        display: block;
+        height: 100%;
+        width: 0%;
+        background: var(--primary);
+        transition: width 0.4s ease;
+      }
+
+      .hidden-visually {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <div class="bar">
+        <a class="brand" href="#top">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path
+                d="M12 3L4 8v8l8 5 8-5V8l-8-5z"
+                stroke="#101010"
+                stroke-width="1.5"
+                fill="#c6f432"
+              />
+              <circle cx="12" cy="12" r="2.5" fill="#9b7bf5" />
+            </svg>
+          </div>
+          <div>
+            <strong>MetaMate</strong>
+            <span>Your demo's best teammate · MetaThon 1.0</span>
+          </div>
+        </a>
+        <nav aria-label="Sections">
+          <ul>
+            <li><a href="#problem">Problem</a></li>
+            <li><a href="#story">Live story</a></li>
+            <li><a href="#product">Product</a></li>
+            <li><a href="#stack">Stack</a></li>
+            <li><a href="#ask">Our ask</a></li>
+          </ul>
+        </nav>
+        <span class="pill"><span class="dot" aria-hidden="true"></span> Interactive showcase</span>
+      </div>
+    </header>
+
+    <main id="main">
+      <div id="top" class="hero">
+        <div>
+          <p class="pill" style="margin-bottom: 16px">
+            <span class="dot" aria-hidden="true"></span> AI demo agent for B2B teams
+          </p>
+          <h1>Give prospects a live product demo now—not in three days.</h1>
+          <p class="lead">
+            MetaMate joins a video meeting, identifies itself as AI, walks the prospect through your
+            product, and brings in the right teammate—with context—when judgment matters. Every call
+            becomes structured feedback for sales and product.
+          </p>
+          <div class="cta-row">
+            <button type="button" class="btn btn-primary" id="play-story">
+              Play the 4-step demo story
+            </button>
+            <a class="btn btn-ghost" href="#story">Explore screens</a>
+          </div>
+          <div class="progress-line" aria-hidden="true"><i id="hero-progress"></i></div>
+        </div>
+
+        <div class="mock-frame" aria-label="Preview of meeting room">
+          <div class="mock-titlebar">
+            <div class="mock-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+            Meeting · TaskNest demo · Sample data
+          </div>
+          <div class="mock-body">
+            <div class="meeting">
+              <div class="screen-share">
+                <div class="tasknest" id="hero-tasknest">
+                  <div class="tn-nav">
+                    <span class="tn-pill">Dashboard</span>
+                    <span class="tn-pill on" id="hero-tab">Approvals</span>
+                    <span class="tn-pill">Reports</span>
+                  </div>
+                  <svg width="100%" height="100%" viewBox="0 0 280 120" aria-hidden="true">
+                    <rect x="0" y="0" width="280" height="28" rx="4" fill="#334155" />
+                    <rect x="8" y="36" width="120" height="8" rx="2" fill="#475569" />
+                    <rect x="8" y="52" width="200" height="8" rx="2" fill="#475569" />
+                    <rect x="8" y="72" width="264" height="40" rx="6" fill="#1e293b" stroke="#475569" />
+                    <rect x="16" y="82" width="80" height="6" rx="2" fill="#64748b" />
+                    <rect x="16" y="94" width="140" height="6" rx="2" fill="#64748b" />
+                  </svg>
+                </div>
+                <div class="tn-highlight show" id="hero-hl" style="left: 8%; top: 58%; width: 42%; height: 28%"></div>
+              </div>
+              <div class="tiles">
+                <div class="tile">
+                  <div class="avatar avatar-ai">AI</div>
+                  <div>
+                    <strong style="font-size: 13px">MetaMate (AI)</strong>
+                    <div class="bubble bubble-ai" style="margin-top: 6px">
+                      I'm an AI presenter. Here's how approvals work in TaskNest…
+                    </div>
+                  </div>
+                </div>
+                <div class="tile">
+                  <div class="avatar avatar-prospect">P</div>
+                  <div>
+                    <strong style="font-size: 13px">Priya · Acme Dispatch</strong>
+                    <div class="bubble bubble-prospect" style="margin-top: 6px">
+                      What does it cost for 25 users with a custom flow?
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section id="problem">
+        <h2>The gap we close</h2>
+        <p class="section-sub">
+          Prospects wait while interest is high. Sellers repeat the same walkthrough. Product never
+          hears blockers—they're scattered in call notes.
+        </p>
+        <div class="grid-2">
+          <div class="card">
+            <span class="tag tag-sample">For the prospect</span>
+            <h3>Demo on their schedule</h3>
+            <p>
+              Start now or book a slot. See the real product with answers highlighted on screen.
+              MetaMate discloses it is AI at the start of every call.
+            </p>
+          </div>
+          <div class="card">
+            <span class="tag tag-human">For the seller</span>
+            <h3>Reports, not reconstructions</h3>
+            <p>
+              Every call ends with what was shown, what was asked, and which blockers came up—routed
+              to the right owner with the prospect's words and timing.
+            </p>
+          </div>
+          <div class="card">
+            <span class="tag tag-ai">Human in the loop</span>
+            <h3>Consent before handoff</h3>
+            <p>
+              Pricing and judgment calls are not invented on the call. MetaMate asks the prospect
+              first, then invites sales, product, or analysts with a live brief.
+            </p>
+          </div>
+          <div class="card">
+            <span class="tag tag-sample">Zero-setup learning</span>
+            <h3>URL in, product map out</h3>
+            <p>
+              Give MetaMate a product URL (and optional sandbox login). It crawls public or demo pages,
+              builds a map your team reviews, and uses encrypted credentials—never sent to the model.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="story">
+        <h2>Interactive demo story</h2>
+        <p class="section-sub">
+          Four beats from the real app flow: demo request → live product → routed handoff → post-call
+          insights. Toggle views to see prospect, seller, and teammate experiences. All names and
+          figures below are fictional sample data (TaskNest / Acme Dispatch).
+        </p>
+
+        <div class="showcase">
+          <div class="step-nav" role="tablist" aria-label="Demo steps" id="step-list">
+            <button type="button" class="step-btn" role="tab" data-step="0" aria-current="step">
+              <strong>1 · Request</strong>
+              <span>Prospect asks for a demo</span>
+            </button>
+            <button type="button" class="step-btn" role="tab" data-step="1">
+              <strong>2 · Live product</strong>
+              <span>Screen share + Q&amp;A</span>
+            </button>
+            <button type="button" class="step-btn" role="tab" data-step="2">
+              <strong>3 · Handoff</strong>
+              <span>Consent → right teammate</span>
+            </button>
+            <button type="button" class="step-btn" role="tab" data-step="3">
+              <strong>4 · After call</strong>
+              <span>Report &amp; Product Voice</span>
+            </button>
+          </div>
+
+          <div class="stage" aria-live="polite">
+            <div class="stage-toolbar">
+              <label for="view-select">View as</label>
+              <div class="view-tabs" role="tablist" aria-label="Perspective" id="view-tabs">
+                <button type="button" class="view-tab" role="tab" data-view="prospect" aria-selected="true">Prospect</button>
+                <button type="button" class="view-tab" role="tab" data-view="seller" aria-selected="false">Seller dashboard</button>
+                <button type="button" class="view-tab" role="tab" data-view="teammate" aria-selected="false">Teammate alert</button>
+              </div>
+              <button type="button" class="btn btn-ghost" id="auto-advance" style="padding: 6px 12px; font-size: 12px">
+                Auto-advance steps
+              </button>
+            </div>
+            <div class="stage-canvas" id="stage-canvas"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="product">
+        <h2>What the application includes</h2>
+        <p class="section-sub">
+          Full-stack workspace for tenants, roles, products, calls, meetings (LiveKit), handoffs,
+          routing rules, and voice hooks—mirroring the NestJS modules and TanStack Start frontend in
+          this repository.
+        </p>
+        <div class="compare">
+          <div class="card">
+            <h3>Prospect surfaces</h3>
+            <ul class="check">
+              <li>Public demo request link per workspace (`/demo?workspace=…`)</li>
+              <li>Meeting room with MetaMate, mic, transcript, screen pin</li>
+              <li>Team mode vs solo AI + email follow-up</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Seller workspace</h3>
+            <ul class="check">
+              <li>Dashboard: call stats, recent demos, demo link copy</li>
+              <li>My alerts inbox with handoff countdown and join flow</li>
+              <li>Call detail: timeline, insights, blockers → requirements</li>
+              <li>Product map, routing rules, roles, users, Product Voice</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="arch" style="margin-top: 24px">
+          <h3 style="margin: 0 0 8px; font-weight: 500; font-size: 1rem">Request path (simplified)</h3>
+          <div class="arch-flow">
+            <div class="arch-node">React UI<small>TanStack Router · MUI</small></div>
+            <span class="arch-arrow" aria-hidden="true">→</span>
+            <div class="arch-node">NestJS API<small>JWT · RBAC · CSRF</small></div>
+            <span class="arch-arrow" aria-hidden="true">→</span>
+            <div class="arch-node">PostgreSQL<small>Tenants · calls · handoffs</small></div>
+          </div>
+          <div class="arch-flow">
+            <div class="arch-node">Agent runtime<small>Rules + LLM path</small></div>
+            <span class="arch-arrow" aria-hidden="true">↔</span>
+            <div class="arch-node">LiveKit<small>Meeting rooms</small></div>
+            <span class="arch-arrow" aria-hidden="true">↔</span>
+            <div class="arch-node">Product learner<small>Crawler · browser map</small></div>
+          </div>
+          <p style="margin: 8px 0 12px; font-size: 13px; color: var(--muted)">Backend modules (from <code>app.module.ts</code>):</p>
+          <div class="modules">
+            <span class="mod">Auth</span>
+            <span class="mod">Tenants</span>
+            <span class="mod">Users</span>
+            <span class="mod">Roles</span>
+            <span class="mod">Routing</span>
+            <span class="mod">Products</span>
+            <span class="mod">Agent</span>
+            <span class="mod">Calls</span>
+            <span class="mod">Meetings</span>
+            <span class="mod">Handoffs</span>
+            <span class="mod">Voice</span>
+            <span class="mod">OAuth</span>
+            <span class="mod">Audit</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="stack">
+        <h2>Technology &amp; honesty</h2>
+        <p class="section-sub">
+          What we show live vs what this build simulates—aligned with the repository README and jury
+          script.
+        </p>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Stack</h3>
+            <ul class="check">
+              <li><strong style="color: var(--fg)">Frontend:</strong> React, TanStack Start/Router, MUI, LiveKit client</li>
+              <li><strong style="color: var(--fg)">Backend:</strong> NestJS, PostgreSQL, throttled auth</li>
+              <li><strong style="color: var(--fg)">Meetings:</strong> LiveKit Cloud rooms</li>
+              <li><strong style="color: var(--fg)">Voice module:</strong> Deepgram + OpenAI plugins (ready in <code>voice/</code>)</li>
+              <li><strong style="color: var(--fg)">Agent:</strong> Runtime service + rules brain; model with fallback</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Routing topics (live rules)</h3>
+            <table class="data">
+              <thead>
+                <tr>
+                  <th>Topic</th>
+                  <th>Who joins</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Pricing &amp; terms</td>
+                  <td>Sales lead</td>
+                </tr>
+                <tr>
+                  <td>Missing feature</td>
+                  <td>Product lead</td>
+                </tr>
+                <tr>
+                  <td>Integrations / setup</td>
+                  <td>Business analyst</td>
+                </tr>
+                <tr>
+                  <td>Existing account</td>
+                  <td>Account manager</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="card">
+            <span class="tag tag-human">Real in PostgreSQL</span>
+            <h3>Production-shaped data</h3>
+            <p>
+              Accounts, roles, routing, product setup, call records, handoff queue, reports, and
+              Product Voice patterns are stored and permissioned—not mocked JSON.
+            </p>
+          </div>
+          <div class="card">
+            <span class="tag tag-sample">Transparent boundaries</span>
+            <h3>What we claim in the demo</h3>
+            <p>
+              Live call uses chat-driven demo rooms with mock TaskNest screens; full browser-driven
+              product and wired STT/TTS are on the roadmap. Handoffs use in-app availability;
+              external calendar sync is not claimed for this build.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="ask">
+        <h2>Judge the full loop</h2>
+        <p class="section-sub">
+          MetaMate in one line: the buyer gets a useful answer while they're still in the room; the
+          right teammate joins with context; the product team gets a signal it can act on.
+        </p>
+        <div class="card" style="border-color: color-mix(in srgb, var(--primary) 40%, var(--border))">
+          <h3>Our ask for the jury</h3>
+          <p style="color: var(--fg); margin-bottom: 12px">
+            Score us on <strong>learn → demo → consent → handoff → report</strong>—not on AI talking
+            alone. We'd welcome a pilot with one sandbox product and one sales team to measure
+            time-to-first-answer, handoff acceptance, and insight follow-through.
+          </p>
+          <p style="color: var(--muted); font-size: 14px; margin: 0">
+            Run locally: API on port 4000, web on 3000, workspace <code>tasknest</code>. Try
+            <code>/demo?workspace=tasknest</code> as prospect and <code>priya.sharma</code> for pricing
+            handoffs in a second window.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        <strong>MetaMate</strong> — Your demo's best teammate · Built for MetaThon 1.0 (Metayb)<br />
+        This page is a self-contained showcase generated from the project README and application
+        code. Sample scenario: TaskNest, Priya at Acme Dispatch.
+      </p>
+    </footer>
+
+    <script>
+      (function () {
+        const steps = [
+          {
+            title: "Request a demo",
+            copy: "Priya opens the workspace demo link, accepts the AI notice, and chooses team mode so a human can join when needed.",
+            prospect: {
+              html: `
+                <div class="card">
+                  <span class="tag tag-ai">/demo · TaskNest</span>
+                  <h3 style="margin-bottom:12px">Request a product demo</h3>
+                  <p style="color:var(--muted);font-size:14px;margin-bottom:16px">MetaMate, an AI assistant, presents this demo and may bring in a teammate.</p>
+                  <label style="font-size:13px;color:var(--muted)">Your name</label>
+                  <p style="margin:8px 0 16px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--elevated)">Priya Sharma · Acme Dispatch</p>
+                  <label style="font-size:13px;color:var(--muted)">Mode</label>
+                  <p style="margin:8px 0 0;padding:10px;border:1px solid var(--primary);border-radius:8px;background:color-mix(in srgb, var(--primary) 8%, var(--surface))">Team — MetaMate + teammate when needed</p>
+                  <button type="button" class="btn btn-primary" style="margin-top:20px;width:100%;justify-content:center">Start demo now</button>
+                </div>`,
+            },
+            seller: {
+              html: `
+                <div class="stats">
+                  <div class="stat"><em>14</em><span>Calls (30d)</span></div>
+                  <div class="stat"><em>6</em><span>Handoffs</span></div>
+                  <div class="stat"><em>2</em><span>Waiting</span></div>
+                </div>
+                <p style="font-size:13px;color:var(--muted)">Dashboard shows demo volume; no active call until prospect starts.</p>`,
+            },
+            teammate: {
+              html: `<p style="color:var(--muted);font-size:14px">No alert yet — routing fires only after the prospect is in a live call and asks something that needs your role.</p>`,
+            },
+          },
+          {
+            title: "Live product",
+            copy: "MetaMate shares TaskNest, highlights the approvals view, and answers safe questions. Prospect asks about pricing for 25 users.",
+            prospect: {
+              html: `
+                <div class="meeting">
+                  <div class="screen-share">
+                    <div class="tasknest">
+                      <div class="tn-nav"><span class="tn-pill">Dashboard</span><span class="tn-pill on">Approvals</span><span class="tn-pill">Reports</span></div>
+                      <svg width="100%" height="100%" viewBox="0 0 280 120"><rect width="280" height="28" rx="4" fill="#334155"/><rect x="8" y="72" width="264" height="40" rx="6" fill="#1e293b" stroke="#475569"/></svg>
+                    </div>
+                    <div class="tn-highlight show" style="left:6%;top:55%;width:44%;height:32%"></div>
+                  </div>
+                  <div class="tiles">
+                    <div class="tile"><div class="avatar avatar-ai">AI</div><div><strong style="font-size:13px">MetaMate</strong><div class="bubble bubble-ai">Here is the approval chain your team would use…</div></div></div>
+                    <div class="tile"><div class="avatar avatar-prospect">P</div><div><strong style="font-size:13px">Priya</strong><div class="bubble bubble-prospect">What does 25 seats cost with a custom approval flow?</div></div></div>
+                  </div>
+                </div>`,
+            },
+            seller: {
+              html: `
+                <table class="data">
+                  <thead><tr><th>Call</th><th>Prospect</th><th>Status</th></tr></thead>
+                  <tbody>
+                    <tr><td>#C-1042</td><td>Priya · Acme</td><td><span class="status status-live">Live</span></td></tr>
+                  </tbody>
+                </table>
+                <p style="margin-top:12px;font-size:13px;color:var(--muted)">Events stream to PostgreSQL: screen shown, question logged, topic tagged <em>pricing</em>.</p>`,
+            },
+            teammate: {
+              html: `<p style="color:var(--muted);font-size:14px">MetaMate is still presenting. Teammates are not pinged until the prospect agrees to a handoff.</p>`,
+            },
+          },
+          {
+            title: "Handoff",
+            copy: "MetaMate offers Sales—only after Priya says yes. Priya Sharma (sales rep) gets My alerts with brief and joins the same LiveKit room.",
+            prospect: {
+              html: `
+                <div class="bubble bubble-ai" style="margin-bottom:12px">I shouldn't guess on commercial terms. Would you like our sales lead to join this call?</div>
+                <div class="bubble bubble-prospect">Yes, please.</div>
+                <div class="tile" style="margin-top:16px;border-color:var(--human)">
+                  <div class="avatar avatar-human">PS</div>
+                  <div><strong style="font-size:13px">Priya Sharma joined</strong><div class="bubble bubble-human" style="margin-top:6px">Hi Priya—I've got context: 25 seats, custom approvals. Let's walk through options.</div></div>
+                </div>`,
+            },
+            seller: {
+              html: `
+                <div class="card" style="border-color:var(--warning)">
+                  <span class="tag tag-human">My alerts</span>
+                  <h3>Pricing handoff · 2:14 waiting</h3>
+                  <p style="color:var(--muted);font-size:13px">Acme Dispatch · asked for 25-seat pricing + custom flow · Approvals screen shown</p>
+                  <button type="button" class="btn btn-primary" style="margin-top:12px">Join call</button>
+                </div>`,
+            },
+            teammate: {
+              html: `
+                <div class="card">
+                  <h3>Handoff brief</h3>
+                  <ul class="check" style="margin-top:8px">
+                    <li>Prospect: Priya, Acme Dispatch</li>
+                    <li>Topic: Pricing &amp; terms → Sales rep</li>
+                    <li>Shown: TaskNest approvals, reminder setup</li>
+                    <li>Quote: "25 users with a custom approval flow"</li>
+                  </ul>
+                  <p style="font-size:12px;color:var(--muted);margin-top:12px">Audible alert + countdown (see <code>use-handoff-alert-sound</code> in frontend).</p>
+                </div>`,
+            },
+          },
+          {
+            title: "After the call",
+            copy: "Call ends with a structured report: follow-ups, confusion points, and Product Voice signals grouped across demos—not one lonely note.",
+            prospect: {
+              html: `<p style="color:var(--muted)">Prospect leaves the room; optional follow-up email if solo mode was chosen.</p>
+                <div class="bubble bubble-ai">Thanks for your time. Your team will follow up on pricing options we discussed.</div>`,
+            },
+            seller: {
+              html: `
+                <div class="stats">
+                  <div class="stat"><em>1</em><span>Blocker</span></div>
+                  <div class="stat"><em>3</em><span>Questions</span></div>
+                  <div class="stat"><em>94%</em><span>Engagement</span></div>
+                </div>
+                <table class="data">
+                  <thead><tr><th>Insight</th><th>Product Voice</th></tr></thead>
+                  <tbody>
+                    <tr><td>Custom approval SLA unclear on pricing page</td><td><span class="status status-wait">New signal</span></td></tr>
+                  </tbody>
+                </table>`,
+            },
+            teammate: {
+              html: `<p style="font-size:14px;color:var(--muted)">Handoff marked complete; call transcript and teammate messages stored on the call record.</p>`,
+            },
+          },
+        ];
+
+        let stepIndex = 0;
+        let view = "prospect";
+        let autoTimer = null;
+
+        const canvas = document.getElementById("stage-canvas");
+        const stepButtons = document.querySelectorAll(".step-btn");
+        const viewTabs = document.querySelectorAll(".view-tab");
+        const heroProgress = document.getElementById("hero-progress");
+
+        function renderStage() {
+          const s = steps[stepIndex];
+          const block = s[view];
+          canvas.innerHTML =
+            '<p style="margin:0 0 16px;color:var(--muted);font-size:14px"><strong style="color:var(--fg)">' +
+            s.title +
+            ".</strong> " +
+            s.copy +
+            "</p>" +
+            (block ? block.html : "");
+          heroProgress.style.width = ((stepIndex + 1) / steps.length) * 100 + "%";
+        }
+
+        function setStep(i) {
+          stepIndex = Math.max(0, Math.min(steps.length - 1, i));
+          stepButtons.forEach((btn, idx) => {
+            btn.setAttribute("aria-current", idx === stepIndex ? "step" : "false");
+          });
+          renderStage();
+        }
+
+        function setView(v) {
+          view = v;
+          viewTabs.forEach((tab) => {
+            tab.setAttribute("aria-selected", tab.dataset.view === view ? "true" : "false");
+          });
+          renderStage();
+        }
+
+        stepButtons.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            stopAuto();
+            setStep(Number(btn.dataset.step));
+          });
+        });
+
+        viewTabs.forEach((tab) => {
+          tab.addEventListener("click", () => setView(tab.dataset.view));
+        });
+
+        function stopAuto() {
+          if (autoTimer) {
+            clearInterval(autoTimer);
+            autoTimer = null;
+            document.getElementById("auto-advance").textContent = "Auto-advance steps";
+          }
+        }
+
+        document.getElementById("auto-advance").addEventListener("click", function () {
+          if (autoTimer) {
+            stopAuto();
+            return;
+          }
+          this.textContent = "Stop auto-advance";
+          autoTimer = setInterval(() => {
+            if (stepIndex >= steps.length - 1) {
+              setStep(0);
+            } else {
+              setStep(stepIndex + 1);
+            }
+          }, 4500);
+        });
+
+        document.getElementById("play-story").addEventListener("click", () => {
+          document.getElementById("story").scrollIntoView({ behavior: "smooth" });
+          setStep(0);
+          setView("prospect");
+          stopAuto();
+          const btn = document.getElementById("auto-advance");
+          if (!autoTimer) btn.click();
+        });
+
+        setStep(0);
+        setView("prospect");
+      })();
+    </script>
+  </body>
+</html>

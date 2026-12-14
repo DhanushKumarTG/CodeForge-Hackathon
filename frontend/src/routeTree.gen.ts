@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as MmRouteImport } from './routes/_mm'
 import { Route as MmAppRouteImport } from './routes/_mm.app'
+import { Route as MmJuryRouteImport } from './routes/_mm.jury'
 import { Route as MmLoginRouteImport } from './routes/_mm.login'
 import { Route as MmSignupRouteImport } from './routes/_mm.signup'
 import { Route as MmAppIndexRouteImport } from './routes/_mm.app.index'
@@ -43,6 +44,11 @@ const MmRoute = MmRouteImport.update({
 const MmAppRoute = MmAppRouteImport.update({
   id: '/app',
   path: '/app',
+  getParentRoute: () => MmRoute,
+} as any)
+const MmJuryRoute = MmJuryRouteImport.update({
+  id: '/jury',
+  path: '/jury',
   getParentRoute: () => MmRoute,
 } as any)
 const MmLoginRoute = MmLoginRouteImport.update({
@@ -139,6 +145,7 @@ const MmMeetingNewProductIdRoute = MmMeetingNewProductIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof MmAppRouteWithChildren
+  '/jury': typeof MmJuryRoute
   '/login': typeof MmLoginRoute
   '/signup': typeof MmSignupRoute
   '/app/calendar': typeof MmAppCalendarRoute
@@ -160,6 +167,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/jury': typeof MmJuryRoute
   '/login': typeof MmLoginRoute
   '/signup': typeof MmSignupRoute
   '/app/calendar': typeof MmAppCalendarRoute
@@ -184,6 +192,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_mm': typeof MmRouteWithChildren
   '/_mm/app': typeof MmAppRouteWithChildren
+  '/_mm/jury': typeof MmJuryRoute
   '/_mm/login': typeof MmLoginRoute
   '/_mm/signup': typeof MmSignupRoute
   '/_mm/app/calendar': typeof MmAppCalendarRoute
@@ -208,6 +217,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/app'
+    | '/jury'
     | '/login'
     | '/signup'
     | '/app/calendar'
@@ -229,6 +239,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/jury'
     | '/login'
     | '/signup'
     | '/app/calendar'
@@ -252,6 +263,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_mm'
     | '/_mm/app'
+    | '/_mm/jury'
     | '/_mm/login'
     | '/_mm/signup'
     | '/_mm/app/calendar'
@@ -298,6 +310,13 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof MmAppRouteImport
+      parentRoute: typeof MmRoute
+    }
+    '/_mm/jury': {
+      id: '/_mm/jury'
+      path: '/jury'
+      fullPath: '/jury'
+      preLoaderRoute: typeof MmJuryRouteImport
       parentRoute: typeof MmRoute
     }
     '/_mm/login': {
@@ -463,6 +482,7 @@ const MmAppRouteWithChildren = MmAppRoute._addFileChildren(MmAppRouteChildren)
 
 interface MmRouteChildren {
   MmAppRoute: typeof MmAppRouteWithChildren
+  MmJuryRoute: typeof MmJuryRoute
   MmLoginRoute: typeof MmLoginRoute
   MmSignupRoute: typeof MmSignupRoute
   MmDemoTokenRoute: typeof MmDemoTokenRoute
@@ -473,6 +493,7 @@ interface MmRouteChildren {
 
 const MmRouteChildren: MmRouteChildren = {
   MmAppRoute: MmAppRouteWithChildren,
+  MmJuryRoute: MmJuryRoute,
   MmLoginRoute: MmLoginRoute,
   MmSignupRoute: MmSignupRoute,
   MmDemoTokenRoute: MmDemoTokenRoute,
