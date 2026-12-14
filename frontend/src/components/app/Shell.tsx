@@ -27,6 +27,7 @@ import {
 } from "@mui/material";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import MenuIcon from "@mui/icons-material/Menu";
+import EventAvailableOutlinedIcon from "@mui/icons-material/EventAvailableOutlined";
 import SpaceDashboardOutlinedIcon from "@mui/icons-material/SpaceDashboardOutlined";
 import PhoneInTalkOutlinedIcon from "@mui/icons-material/PhoneInTalkOutlined";
 import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
@@ -77,6 +78,12 @@ const NAV: { group: string; items: NavItem[] }[] = [
         label: "Demo calls",
         icon: <PhoneInTalkOutlinedIcon />,
         any: ["calls.read_all", "calls.read_own"],
+      },
+      {
+        to: "/app/calendar",
+        label: "My calendar",
+        icon: <EventAvailableOutlinedIcon />,
+        any: ["handoff.respond", "users.read"],
       },
       {
         to: "/app/voice",

@@ -24,6 +24,10 @@ describe('selectCandidates', () => {
     );
     expect(r.map((c) => c.userId)).toEqual(['6']);
   });
+  it('skips someone whose own calendar has a meeting on now', () => {
+    const r = selectCandidates(input([mk({ userId: 'in-meeting', priority: 1, calendarFree: false }), mk({ userId: 'open', priority: 2, calendarFree: true })]));
+    expect(r.map((c) => c.userId)).toEqual(['open']);
+  });
   it('prefers a language match', () => {
     const r = selectCandidates(input([mk({ userId: 'e', priority: 1 }), mk({ userId: 'h', priority: 2, languages: ['Hindi'] })], { preferredLanguage: 'hindi' }));
     expect(r[0]!.userId).toBe('h');

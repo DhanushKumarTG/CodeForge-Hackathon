@@ -18,6 +18,7 @@ import { StreamableFile } from '@nestjs/common';
 import { screensForMap } from '../products/screens';
 import { Candidate, nextSlot, selectCandidates } from '../handoffs/selection';
 import { DEMO_SCREENS } from '../products/sample-map';
+import { CalendarService } from '../calendar/calendar.service';
 import { InsightsService } from './insights.service';
 import { EventLike, buildReport, screenLabel, summarise } from './report';
 
@@ -73,6 +74,7 @@ export class CallEngine {
     private readonly remote: RemoteView,
     private readonly runtime: AgentRuntimeService,
     private readonly insights: InsightsService,
+    private readonly calendar: CalendarService,
   ) {}
 
   // ---------------------------------------------------------------- loading
@@ -653,6 +655,9 @@ export class CallEngine {
     const attempt = tried.length + 1;
     const roleIds = rule ? ([rule.role_id, rule.backup_role_id].filter(Boolean) as string[]) : [];
     const all = await this.candidates(c.entity_id, roleIds);
+    // The agent checks each representative's own MetaMate calendar before inviting them.
+    const calendarFree = await this.calendar.freeFor(all.map((x) => x.userId));
+    for (const x of all) x.calendarFree = calendarFree.get(x.userId) ?? true;
     const picked = rule
       ? selectCandidates({ candidates: all, roleId: rule.role_id, backupRoleId: rule.backup_role_id, exclude, now: new Date(), respectWorkingHours: this.cfg.get('HANDOFF_RESPECT_WORKING_HOURS') })[0]
       : undefined;
@@ -671,12 +676,14 @@ export class CallEngine {
 
     // Nobody can join right now: book the next slot with the owner of the topic.
     const owner = [...all].filter((x) => x.status === 'active').sort((a, b) => (a.roleId === rule?.role_id ? 0 : 1) - (b.roleId === rule?.role_id ? 0 : 1) || a.priority - b.priority)[0];
-    const slot = nextSlot(new Date(), owner?.timezone ?? c.e_tz, owner?.workStart ?? c.e_ws, owner?.workEnd ?? c.e_we, 60);
+    const fromCalendar = owner ? await this.calendar.nextFree(c.entity_id, owner.userId, 60) : null;
+    const slot = fromCalendar ?? nextSlot(new Date(), owner?.timezone ?? c.e_tz, owner?.workStart ?? c.e_ws, owner?.workEnd ?? c.e_we, 60);
     const roleName = owner ? await this.roleName(owner.roleId) : null;
     await this.ds.query(
       `insert into handoffs (call_id, entity_id, topic, role_id, user_id, status, attempt, brief, booked_slot) values ($1,$2,$3,$4,$5,'booked',$6,$7,$8)`,
       [c.id, c.entity_id, topic, owner?.roleId ?? rule?.role_id ?? null, owner?.userId ?? null, attempt, JSON.stringify(brief), slot],
     );
+    if (owner) await this.calendar.recordCall(c.entity_id, owner.userId, `Demo call with ${c.prospect_name ?? 'a prospect'}`, slot, 30, c.id);
     const when = this.fmtSlot(slot, owner?.timezone ?? c.e_tz);
     await this.add(c, 'handoff', owner ? `Booked ${when} with ${owner.fullName} (${roleName})` : `Booked a follow-up for ${when}`, {
       topic,
@@ -814,6 +821,7 @@ export class CallEngine {
     if (!returned(upd)[0]) throw new ConflictException('This invitation is no longer available');
     const role = await this.roleName(h.role_id);
     await this.ds.query(`update users set availability = 'busy' where id = $1`, [me.id]);
+    await this.calendar.recordCall(me.entityId, me.id, `Demo call with ${c.prospect_name ?? 'a prospect'}`, new Date(), 30, c.id);
     await this.add(c, 'handoff', `${me.fullName} (${role}) joined the call`, { topic: h.topic, meta: { stage: 'joined', userId: me.id, name: me.fullName, role } });
     await this.add(c, 'agent_said', `${me.fullName} from ${role} has joined. I’ll hand over to them.`, { meta: { intent: 'handoff_joined' } });
     await this.audit.record({ entityId: me.entityId, actorId: me.id, action: 'handoff.accept', targetType: 'handoff', targetId: h.id });

@@ -15,6 +15,7 @@ import { Route as MmAppRouteImport } from './routes/_mm.app'
 import { Route as MmLoginRouteImport } from './routes/_mm.login'
 import { Route as MmSignupRouteImport } from './routes/_mm.signup'
 import { Route as MmAppIndexRouteImport } from './routes/_mm.app.index'
+import { Route as MmAppCalendarRouteImport } from './routes/_mm.app.calendar'
 import { Route as MmAppCompanyRouteImport } from './routes/_mm.app.company'
 import { Route as MmAppInboxRouteImport } from './routes/_mm.app.inbox'
 import { Route as MmAppProductRouteImport } from './routes/_mm.app.product'
@@ -57,6 +58,11 @@ const MmSignupRoute = MmSignupRouteImport.update({
 const MmAppIndexRoute = MmAppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => MmAppRoute,
+} as any)
+const MmAppCalendarRoute = MmAppCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
   getParentRoute: () => MmAppRoute,
 } as any)
 const MmAppCompanyRoute = MmAppCompanyRouteImport.update({
@@ -135,6 +141,7 @@ export interface FileRoutesByFullPath {
   '/app': typeof MmAppRouteWithChildren
   '/login': typeof MmLoginRoute
   '/signup': typeof MmSignupRoute
+  '/app/calendar': typeof MmAppCalendarRoute
   '/app/company': typeof MmAppCompanyRoute
   '/app/inbox': typeof MmAppInboxRoute
   '/app/product': typeof MmAppProductRoute
@@ -155,6 +162,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof MmLoginRoute
   '/signup': typeof MmSignupRoute
+  '/app/calendar': typeof MmAppCalendarRoute
   '/app/company': typeof MmAppCompanyRoute
   '/app/inbox': typeof MmAppInboxRoute
   '/app/product': typeof MmAppProductRoute
@@ -178,6 +186,7 @@ export interface FileRoutesById {
   '/_mm/app': typeof MmAppRouteWithChildren
   '/_mm/login': typeof MmLoginRoute
   '/_mm/signup': typeof MmSignupRoute
+  '/_mm/app/calendar': typeof MmAppCalendarRoute
   '/_mm/app/company': typeof MmAppCompanyRoute
   '/_mm/app/inbox': typeof MmAppInboxRoute
   '/_mm/app/product': typeof MmAppProductRoute
@@ -201,6 +210,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/signup'
+    | '/app/calendar'
     | '/app/company'
     | '/app/inbox'
     | '/app/product'
@@ -221,6 +231,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/signup'
+    | '/app/calendar'
     | '/app/company'
     | '/app/inbox'
     | '/app/product'
@@ -243,6 +254,7 @@ export interface FileRouteTypes {
     | '/_mm/app'
     | '/_mm/login'
     | '/_mm/signup'
+    | '/_mm/app/calendar'
     | '/_mm/app/company'
     | '/_mm/app/inbox'
     | '/_mm/app/product'
@@ -307,6 +319,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/app/'
       preLoaderRoute: typeof MmAppIndexRouteImport
+      parentRoute: typeof MmAppRoute
+    }
+    '/_mm/app/calendar': {
+      id: '/_mm/app/calendar'
+      path: '/calendar'
+      fullPath: '/app/calendar'
+      preLoaderRoute: typeof MmAppCalendarRouteImport
       parentRoute: typeof MmAppRoute
     }
     '/_mm/app/company': {
@@ -411,6 +430,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface MmAppRouteChildren {
+  MmAppCalendarRoute: typeof MmAppCalendarRoute
   MmAppCompanyRoute: typeof MmAppCompanyRoute
   MmAppInboxRoute: typeof MmAppInboxRoute
   MmAppProductRoute: typeof MmAppProductRoute
@@ -425,6 +445,7 @@ interface MmAppRouteChildren {
 }
 
 const MmAppRouteChildren: MmAppRouteChildren = {
+  MmAppCalendarRoute: MmAppCalendarRoute,
   MmAppCompanyRoute: MmAppCompanyRoute,
   MmAppInboxRoute: MmAppInboxRoute,
   MmAppProductRoute: MmAppProductRoute,

@@ -1,3 +1,4 @@
+import { CalendarModule } from '../calendar/calendar.module';
 import { Module } from '@nestjs/common';
 import { AgentModule } from '../agent/agent.module';
 import { MeetingsModule } from '../meetings/meetings.module';
@@ -11,7 +12,7 @@ import { HandoffsController } from './handoffs.controller';
 import { InsightsService } from './insights.service';
 
 @Module({
-  imports: [AgentModule, ProductsModule, MeetingsModule],
+  imports: [AgentModule, ProductsModule, MeetingsModule, CalendarModule],
   controllers: [CallsController, DemoController, HandoffsController],
   providers: [CallEngine, CallsService, RemoteView, InsightsService],
 })

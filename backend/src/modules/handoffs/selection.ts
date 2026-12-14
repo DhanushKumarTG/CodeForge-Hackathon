@@ -12,6 +12,8 @@ export interface Candidate {
   workEnd: string;
   languages: string[];
   canJoinCalls: boolean;
+  /** False when the person's own calendar has something on right now. Unset means not checked. */
+  calendarFree?: boolean;
 }
 
 export interface SelectionInput {
@@ -34,6 +36,7 @@ export function selectCandidates(input: SelectionInput): Candidate[] {
     c.status === 'active' &&
     c.canJoinCalls &&
     c.availability === 'free' &&
+    c.calendarFree !== false &&
     !input.exclude.has(c.userId) &&
     (!input.respectWorkingHours || isWithinWorkingHours(input.now, c.timezone, c.workStart, c.workEnd));
 
