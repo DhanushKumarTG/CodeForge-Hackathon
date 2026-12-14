@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 import { ProductScreen, type ScreenState } from "./ProductScreen";
 
-export type Speaker = "agent" | "prospect";
+export type Speaker = "agent" | "prospect" | "teammate";
 
 function Bars({ on }: { on: boolean }) {
   return (
@@ -62,14 +62,29 @@ export function CallWindow({
   speaker,
   caption,
   joining = false,
+  teammateJoined = false,
+  joinLabel = "Product lead",
+  joinInitials = "PL",
   className,
 }: {
   state: ScreenState;
   speaker: Speaker;
   caption: string;
   joining?: boolean;
+  /** Solid teammate tile after they have joined (not the dashed “joining” state). */
+  teammateJoined?: boolean;
+  joinLabel?: string;
+  joinInitials?: string;
   className?: string;
 }) {
+  const captionWho =
+    speaker === "agent" ? "MetaMate" : speaker === "teammate" ? joinLabel.split(" · ")[0] : "Priya";
+  const captionTone =
+    speaker === "agent"
+      ? "text-primary"
+      : speaker === "teammate"
+        ? "text-orange"
+        : "text-pink";
   return (
     <div
       aria-hidden
@@ -102,10 +117,7 @@ export function CallWindow({
                 transition={{ duration: 0.35 }}
                 className="max-w-[90%] rounded-[1cqw] bg-background/90 px-[1.6cqw] py-[1cqw] text-center text-[1.75cqw] leading-snug shadow-[0_0.6cqw_2cqw_-0.4cqw_var(--color-background)]"
               >
-                <span className={speaker === "agent" ? "text-primary" : "text-pink"}>
-                  {speaker === "agent" ? "MetaMate" : "Priya"}:
-                </span>{" "}
-                {caption}
+                <span className={captionTone}>{captionWho}:</span> {caption}
               </motion.p>
             </AnimatePresence>
           </div>
@@ -123,7 +135,7 @@ export function CallWindow({
             </span>
           </Tile>
           <AnimatePresence>
-            {joining ? (
+            {joining && !teammateJoined ? (
               <motion.div
                 key="joining"
                 initial={{ opacity: 0, scale: 0.9 }}
@@ -131,11 +143,25 @@ export function CallWindow({
                 exit={{ opacity: 0, scale: 0.9 }}
                 transition={{ type: "spring", stiffness: 220, damping: 22 }}
               >
-                <Tile label="Product lead" speaking={false} className="border-dashed">
+                <Tile label={joinLabel} speaking={false} className="border-dashed">
                   <span className="grid size-[5cqw] place-items-center rounded-full bg-orange text-[2cqw] font-medium text-background">
-                    PL
+                    {joinInitials}
                   </span>
                   <span className="text-[1.4cqw] text-muted-foreground">Joining…</span>
+                </Tile>
+              </motion.div>
+            ) : null}
+            {teammateJoined ? (
+              <motion.div
+                key="joined"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ type: "spring", stiffness: 220, damping: 22 }}
+              >
+                <Tile label={joinLabel} speaking={speaker === "teammate"}>
+                  <span className="grid size-[5cqw] place-items-center rounded-full bg-orange text-[2cqw] font-medium text-background">
+                    {joinInitials}
+                  </span>
                 </Tile>
               </motion.div>
             ) : null}

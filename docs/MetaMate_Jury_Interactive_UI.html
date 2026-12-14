@@ -1,0 +1,1730 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MetaMate — Interactive jury demo (app UI)</title>
+    <style>
+      /* Tokens from frontend/src/styles.css (dark default) */
+      :root {
+        color-scheme: dark;
+        --radius: 0.875rem;
+        --background: oklch(0.173 0 0);
+        --surface: oklch(0.205 0 0);
+        --elevated: oklch(0.244 0 0);
+        --foreground: oklch(0.965 0.006 84.6);
+        --primary: oklch(0.93 0.207 125.5);
+        --primary-foreground: oklch(0.173 0 0);
+        --muted-foreground: oklch(0.683 0 0);
+        --accent: oklch(0.658 0.197 290.3);
+        --violet: oklch(0.658 0.197 290.3);
+        --orange: oklch(0.684 0.208 35.7);
+        --pink: oklch(0.789 0.154 345.4);
+        --blue: oklch(0.58 0.229 263.7);
+        --destructive: oklch(0.704 0.191 22.216);
+        --border: oklch(0.309 0 0);
+        --ai: var(--accent);
+        --human: var(--primary);
+        --warning: oklch(0.82 0.16 85);
+        --font: "Geist", ui-sans-serif, system-ui, sans-serif;
+        --mono: "Geist Mono", ui-monospace, Consolas, monospace;
+        --drawer: 248px;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: var(--font);
+        background: var(--background);
+        color: var(--foreground);
+        line-height: 1.5;
+      }
+
+      button {
+        font: inherit;
+        cursor: pointer;
+      }
+
+      .layout {
+        display: grid;
+        min-height: 100vh;
+        grid-template-columns: 1fr;
+      }
+
+      @media (min-width: 960px) {
+        .layout {
+          grid-template-columns: 320px 1fr;
+        }
+      }
+
+      .controls {
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      @media (min-width: 960px) {
+        .controls {
+          border-bottom: none;
+          border-right: 1px solid var(--border);
+          min-height: 100vh;
+          position: sticky;
+          top: 0;
+          align-self: start;
+          max-height: 100vh;
+          overflow: auto;
+        }
+      }
+
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .logo-icons {
+        position: relative;
+        width: 44px;
+        height: 32px;
+        flex-shrink: 0;
+      }
+
+      .logo-ai,
+      .logo-human {
+        position: absolute;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 14px;
+      }
+
+      .logo-ai {
+        left: 0;
+        background: var(--ai);
+        color: #fff;
+      }
+
+      .logo-human {
+        right: 0;
+        background: var(--human);
+        color: var(--primary-foreground);
+        border: 2px solid var(--background);
+      }
+
+      .logo h1 {
+        margin: 0;
+        font-size: 1.25rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .logo p {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+
+      .ctrl-label {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted-foreground);
+        margin: 8px 0 4px;
+      }
+
+      .btn {
+        width: 100%;
+        text-align: left;
+        padding: 12px 14px;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid var(--border);
+        background: var(--elevated);
+        color: var(--foreground);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        transition: border-color 0.15s, background 0.15s;
+      }
+
+      .btn strong {
+        font-weight: 500;
+        font-size: 14px;
+      }
+
+      .btn span {
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+
+      .btn:hover,
+      .btn:focus-visible {
+        border-color: var(--primary);
+      }
+
+      .btn-primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-color: transparent;
+      }
+
+      .btn-primary span {
+        color: color-mix(in oklch, var(--primary-foreground) 75%, transparent);
+      }
+
+      .btn-ghost {
+        background: transparent;
+      }
+
+      .btn-row {
+        display: flex;
+        gap: 8px;
+      }
+
+      .btn-row .btn {
+        flex: 1;
+        text-align: center;
+        align-items: center;
+      }
+
+      .log {
+        flex: 1;
+        min-height: 120px;
+        max-height: 220px;
+        overflow: auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--background);
+        padding: 10px;
+        font-family: var(--mono);
+        font-size: 11px;
+        line-height: 1.45;
+      }
+
+      .log p {
+        margin: 0 0 6px;
+        color: var(--muted-foreground);
+      }
+
+      .log p em {
+        color: var(--primary);
+        font-style: normal;
+      }
+
+      .stage-wrap {
+        padding: 16px;
+        background: radial-gradient(
+          900px 480px at 50% -10%,
+          color-mix(in oklch, var(--primary) 13%, transparent),
+          transparent 60%
+        );
+      }
+
+      @media (min-width: 960px) {
+        .stage-wrap {
+          padding: 24px 28px 40px;
+        }
+      }
+
+      .screen {
+        display: none;
+        animation: in 0.35s ease;
+      }
+
+      .screen.active {
+        display: block;
+      }
+
+      @keyframes in {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      .section-kicker {
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted-foreground);
+        margin-bottom: 8px;
+      }
+
+      .section-kicker .idx {
+        color: var(--primary);
+        margin-right: 8px;
+      }
+
+      .section-title {
+        font-size: clamp(1.5rem, 3vw, 2rem);
+        font-weight: 500;
+        letter-spacing: -0.03em;
+        line-height: 1.15;
+        margin: 0 0 8px;
+      }
+
+      .section-title em {
+        color: var(--primary);
+        font-style: italic;
+      }
+
+      .section-sub {
+        color: var(--muted-foreground);
+        max-width: 42em;
+        margin: 0 0 20px;
+        font-size: 15px;
+      }
+
+      .panel {
+        border: 1px solid var(--border);
+        border-radius: 1.25rem;
+        background: var(--surface);
+        padding: 16px;
+      }
+
+      @media (min-width: 720px) {
+        .panel {
+          padding: 24px 32px;
+        }
+      }
+
+      .url-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .url-field {
+        flex: 1;
+        min-width: 200px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--background);
+        padding: 10px 16px;
+        font-family: var(--mono);
+        font-size: 13px;
+      }
+
+      .url-counter {
+        font-family: var(--mono);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .url-counter .seen {
+        color: var(--primary);
+      }
+
+      .map-area {
+        position: relative;
+        margin-top: 20px;
+        aspect-ratio: 21/8;
+        min-height: 160px;
+        border-radius: var(--radius);
+        background: var(--background);
+        border: 1px solid var(--border);
+      }
+
+      .map-area svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      .map-node {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--background);
+        padding: 6px 12px;
+        font-size: 12px;
+        white-space: nowrap;
+        opacity: 0;
+        scale: 0.7;
+        transition: opacity 0.35s, scale 0.35s, border-color 0.2s;
+      }
+
+      .map-node.on {
+        opacity: 1;
+        scale: 1;
+      }
+
+      .map-node.latest {
+        border-color: var(--primary);
+        background: var(--elevated);
+      }
+
+      .learn-notes {
+        display: grid;
+        gap: 12px;
+        margin-top: 20px;
+        font-size: 14px;
+        color: var(--muted-foreground);
+      }
+
+      @media (min-width: 720px) {
+        .learn-notes {
+          grid-template-columns: repeat(3, 1fr);
+        }
+      }
+
+      /* Demo request card (MUI /_mm/demo style) */
+      .demo-center {
+        max-width: 560px;
+        margin: 0 auto;
+      }
+
+      .demo-card {
+        border-radius: calc(var(--radius) + 4px);
+        border: 1px solid var(--border);
+        background: var(--surface);
+        padding: 24px 28px;
+        box-shadow: 0 8px 40px rgba(0, 0, 0, 0.35);
+      }
+
+      .demo-card h2 {
+        margin: 0;
+        font-size: 1.5rem;
+        font-weight: 500;
+      }
+
+      .demo-card .sub {
+        margin: 6px 0 20px;
+        color: var(--muted-foreground);
+        font-size: 15px;
+      }
+
+      .field {
+        margin-bottom: 14px;
+      }
+
+      .field label {
+        display: block;
+        font-size: 13px;
+        color: var(--muted-foreground);
+        margin-bottom: 4px;
+      }
+
+      .field input,
+      .field textarea {
+        width: 100%;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--elevated);
+        color: var(--foreground);
+        padding: 10px 12px;
+        font: inherit;
+      }
+
+      .radio-row {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin: 12px 0 20px;
+      }
+
+      .radio-opt {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        font-size: 14px;
+      }
+
+      .radio-opt.selected {
+        border-color: var(--primary);
+        background: color-mix(in oklch, var(--primary) 8%, var(--surface));
+      }
+
+      .submit-demo {
+        width: 100%;
+        padding: 12px;
+        border: none;
+        border-radius: 10px;
+        background: var(--primary);
+        color: var(--primary-foreground);
+        font-weight: 500;
+      }
+
+      .alert-ai {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px 14px;
+        font-size: 13px;
+        margin-bottom: 16px;
+        background: color-mix(in oklch, var(--ai) 12%, var(--surface));
+        border-left: 3px solid var(--ai);
+      }
+
+      /* Call window — from CallWindow.tsx + ProductScreen */
+      .call-win {
+        container-type: inline-size;
+        border-radius: 1rem;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        overflow: hidden;
+        max-width: 960px;
+        margin: 0 auto;
+      }
+
+      .call-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        border-bottom: 1px solid var(--border);
+        padding: 12px 16px;
+        font-size: 13px;
+      }
+
+      .live-dot {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .live-dot i {
+        position: relative;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--destructive);
+        display: inline-block;
+      }
+
+      .live-dot i::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: var(--destructive);
+        opacity: 0.6;
+        animation: ping 1.2s ease infinite;
+      }
+
+      @keyframes ping {
+        0% {
+          transform: scale(1);
+          opacity: 0.6;
+        }
+        100% {
+          transform: scale(2.2);
+          opacity: 0;
+        }
+      }
+
+      .call-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+        padding: 12px;
+      }
+
+      @media (min-width: 640px) {
+        .call-grid {
+          grid-template-columns: minmax(0, 1fr) 18cqw;
+          padding: 14px;
+          gap: 14px;
+        }
+      }
+
+      .share-pane {
+        position: relative;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        overflow: hidden;
+      }
+
+      .caption {
+        position: absolute;
+        left: 50%;
+        bottom: 14%;
+        transform: translateX(-50%);
+        max-width: 90%;
+        padding: 8px 14px;
+        border-radius: 8px;
+        background: color-mix(in oklch, var(--background) 92%, transparent);
+        font-size: 13px;
+        text-align: center;
+        line-height: 1.35;
+        box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+        transition: opacity 0.3s;
+      }
+
+      .caption .agent {
+        color: var(--primary);
+      }
+
+      .caption .prospect {
+        color: var(--pink);
+      }
+
+      .tiles {
+        display: flex;
+        flex-direction: row;
+        gap: 10px;
+      }
+
+      @media (min-width: 640px) {
+        .tiles {
+          flex-direction: column;
+        }
+      }
+
+      .tile {
+        position: relative;
+        flex: 1;
+        aspect-ratio: 4/3;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--elevated);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: border-color 0.4s;
+      }
+
+      .tile.speaking {
+        border-color: var(--primary);
+      }
+
+      .tile-foot {
+        position: absolute;
+        inset-inline: 8px;
+        bottom: 8px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 11px;
+        gap: 6px;
+      }
+
+      .tile-foot span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .bars {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        height: 10px;
+      }
+
+      .bars i {
+        width: 3px;
+        height: 100%;
+        border-radius: 999px;
+        background: var(--border);
+        transform-origin: center;
+      }
+
+      .tile.speaking .bars i {
+        background: var(--primary);
+        animation: wave 0.6s ease-in-out infinite;
+      }
+
+      .tile.speaking .bars i:nth-child(2) {
+        animation-delay: 0.1s;
+      }
+      .tile.speaking .bars i:nth-child(3) {
+        animation-delay: 0.2s;
+      }
+      .tile.speaking .bars i:nth-child(4) {
+        animation-delay: 0.3s;
+      }
+
+      @keyframes wave {
+        0%,
+        100% {
+          transform: scaleY(0.35);
+        }
+        50% {
+          transform: scaleY(1);
+        }
+      }
+
+      .av {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        font-size: 18px;
+      }
+
+      .av-m {
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+
+      .av-p {
+        border-radius: 50%;
+        background: var(--violet);
+        font-weight: 500;
+        font-size: 16px;
+      }
+
+      .av-sl {
+        border-radius: 50%;
+        background: var(--orange);
+        color: var(--background);
+        font-size: 14px;
+      }
+
+      .tile.joining {
+        border-style: dashed;
+      }
+
+      .tile.joining small {
+        font-size: 10px;
+        color: var(--muted-foreground);
+      }
+
+      .product-screen {
+        container-type: inline-size;
+        aspect-ratio: 16/10;
+        width: 100%;
+        background: var(--background);
+        color: var(--foreground);
+        position: relative;
+        overflow: hidden;
+        font-size: 1cqw;
+      }
+
+      .ps-layout {
+        display: flex;
+        height: 100%;
+      }
+
+      .ps-side {
+        width: 17cqw;
+        border-right: 1px solid var(--border);
+        background: var(--surface);
+        padding: 1.6cqw;
+        flex-shrink: 0;
+      }
+
+      .ps-brand {
+        display: flex;
+        align-items: center;
+        gap: 0.8cqw;
+        font-size: 1.7cqw;
+        font-weight: 600;
+        margin-bottom: 1.4cqw;
+      }
+
+      .ps-brand i {
+        width: 2.4cqw;
+        height: 2.4cqw;
+        border-radius: 0.5cqw;
+        background: var(--primary);
+        color: var(--primary-foreground);
+        display: grid;
+        place-items: center;
+        font-size: 1.3cqw;
+        font-style: normal;
+      }
+
+      .ps-nav {
+        display: flex;
+        align-items: center;
+        gap: 0.8cqw;
+        padding: 0.6cqw 0.8cqw;
+        border-radius: 0.6cqw;
+        font-size: 1.3cqw;
+        color: var(--muted-foreground);
+        margin-bottom: 0.4cqw;
+      }
+
+      .ps-nav.on {
+        background: var(--elevated);
+        color: var(--foreground);
+      }
+
+      .ps-main {
+        flex: 1;
+        padding: 2cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 1.6cqw;
+        min-width: 0;
+      }
+
+      .ps-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 1cqw;
+      }
+
+      .ps-toolbar h3 {
+        margin: 0 auto 0 0;
+        font-size: 2.2cqw;
+        font-weight: 500;
+      }
+
+      .ps-pill {
+        display: flex;
+        align-items: center;
+        gap: 0.6cqw;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        padding: 0.5cqw 1.1cqw;
+        font-size: 1.25cqw;
+        color: var(--muted-foreground);
+        transition: border-color 0.4s, color 0.4s;
+      }
+
+      .ps-pill.filtered {
+        border-color: var(--primary);
+        color: var(--foreground);
+      }
+
+      .ps-pill.ring {
+        box-shadow: 0 0 0 0.3cqw var(--primary), 0 0 0 0.7cqw var(--background);
+      }
+
+      .ps-board {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1.2cqw;
+        flex: 1;
+      }
+
+      .ps-col {
+        background: var(--surface);
+        border-radius: 1cqw;
+        padding: 1cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 0.9cqw;
+      }
+
+      .ps-col h4 {
+        margin: 0;
+        font-size: 1.2cqw;
+        color: var(--muted-foreground);
+        display: flex;
+        justify-content: space-between;
+      }
+
+      .ps-card {
+        border: 1px solid var(--border);
+        background: var(--elevated);
+        border-radius: 0.8cqw;
+        padding: 1cqw;
+        font-size: 1.3cqw;
+        transition: box-shadow 0.4s;
+      }
+
+      .ps-card.ring {
+        box-shadow: 0 0 0 0.3cqw var(--primary), 0 0 0 0.7cqw var(--background);
+      }
+
+      .ps-card .meta {
+        margin-top: 0.8cqw;
+        font-size: 1.05cqw;
+        color: var(--muted-foreground);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .dot {
+        width: 1.5cqw;
+        height: 1.5cqw;
+        border-radius: 50%;
+      }
+
+      .dot-v {
+        background: var(--violet);
+      }
+      .dot-o {
+        background: var(--orange);
+      }
+      .dot-p {
+        background: var(--pink);
+      }
+      .dot-b {
+        background: var(--blue);
+      }
+
+      .ps-panel {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 38cqw;
+        background: var(--surface);
+        border-left: 1px solid var(--border);
+        padding: 2cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 1.4cqw;
+        transform: translateX(100%);
+        transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+        box-shadow: -1cqw 0 3cqw -1cqw var(--background);
+      }
+
+      .product-screen.task-open .ps-panel {
+        transform: translateX(0);
+      }
+
+      .ps-panel h5 {
+        margin: 0;
+        font-size: 2cqw;
+        font-weight: 500;
+      }
+
+      .ps-complete {
+        margin-top: auto;
+        text-align: center;
+        padding: 0.9cqw;
+        border-radius: 999px;
+        background: var(--primary);
+        color: var(--primary-foreground);
+        font-size: 1.3cqw;
+        font-weight: 500;
+      }
+
+      .ps-complete.ring {
+        box-shadow: 0 0 0 0.3cqw var(--primary), 0 0 0 0.7cqw var(--background);
+      }
+
+      .cursor {
+        position: absolute;
+        width: 2.8cqw;
+        height: 2.8cqw;
+        z-index: 5;
+        left: 78%;
+        top: 82%;
+        transition: left 0.6s cubic-bezier(0.22, 1, 0.36, 1), top 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+        filter: drop-shadow(0 0.3cqw 0.6cqw var(--background));
+      }
+
+      /* Handoff: app shell + inbox */
+      .handoff-layout {
+        display: grid;
+        gap: 16px;
+        max-width: 1100px;
+        margin: 0 auto;
+      }
+
+      @media (min-width: 900px) {
+        .handoff-layout {
+          grid-template-columns: var(--drawer) 1fr;
+        }
+      }
+
+      .app-drawer {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--surface);
+        padding: 12px 8px;
+        font-size: 13px;
+      }
+
+      .app-drawer .item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        color: var(--muted-foreground);
+      }
+
+      .app-drawer .item.on {
+        background: color-mix(in oklch, var(--primary) 10%, transparent);
+        color: var(--foreground);
+      }
+
+      .app-drawer .badge {
+        margin-left: auto;
+        background: var(--warning);
+        color: var(--background);
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 999px;
+      }
+
+      .inbox-card {
+        border: 1px solid color-mix(in oklch, var(--warning) 60%, var(--border));
+        border-radius: var(--radius);
+        background: var(--surface);
+        padding: 20px;
+        box-shadow: 0 0 0 3px color-mix(in oklch, var(--warning) 15%, transparent);
+      }
+
+      .inbox-card h3 {
+        margin: 0 0 4px;
+        font-size: 1.1rem;
+        font-weight: 500;
+      }
+
+      .inbox-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        margin-top: 16px;
+      }
+
+      .chip-warn {
+        background: color-mix(in oklch, var(--warning) 25%, transparent);
+        color: var(--warning);
+        font-weight: 700;
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .brief {
+        border: 1px solid var(--primary);
+        border-radius: 1rem;
+        background: var(--elevated);
+        padding: 18px;
+        margin-top: 16px;
+      }
+
+      .brief dt {
+        color: var(--muted-foreground);
+      }
+
+      .brief dl {
+        margin: 12px 0 0;
+        display: grid;
+        grid-template-columns: 7.5rem 1fr;
+        gap: 8px 12px;
+        font-size: 14px;
+      }
+
+      .brief-kicker {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--primary);
+      }
+
+      .split-call {
+        margin-top: 16px;
+      }
+
+      .idle-hero {
+        text-align: center;
+        max-width: 480px;
+        margin: 40px auto;
+        padding: 24px;
+      }
+
+      .idle-hero p {
+        color: var(--muted-foreground);
+      }
+
+      .sample-tag {
+        display: inline-block;
+        font-size: 11px;
+        padding: 3px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        color: var(--orange);
+        margin-bottom: 12px;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .screen,
+        .map-node,
+        .ps-panel,
+        .cursor,
+        .caption {
+          animation: none !important;
+          transition: none !important;
+        }
+        .live-dot i::before {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="controls" aria-label="Jury demo controls">
+        <div class="logo">
+          <div class="logo-icons" aria-hidden="true">
+            <span class="logo-ai">✦</span>
+            <span class="logo-human">👤</span>
+          </div>
+          <div>
+            <h1>MetaMate</h1>
+            <p>Interactive UI · Sample: TaskNest</p>
+          </div>
+        </div>
+
+        <p class="ctrl-label">Mock flows (from real app screens)</p>
+        <button type="button" class="btn btn-primary" id="btn-learn">
+          <strong>1 · Run mock learning</strong>
+          <span>Zero setup → product map (crawler)</span>
+        </button>
+        <button type="button" class="btn" id="btn-demo">
+          <strong>2 · Start mock demo</strong>
+          <span>Request form → live call + TaskNest UI</span>
+        </button>
+        <button type="button" class="btn" id="btn-handoff">
+          <strong>3 · Human in the loop</strong>
+          <span>My alerts → brief → join call</span>
+        </button>
+        <button type="button" class="btn" id="btn-report">
+          <strong>4 · End call → report</strong>
+          <span>Insights + Product Voice signal</span>
+        </button>
+
+        <div class="btn-row">
+          <button type="button" class="btn btn-ghost" id="btn-full">
+            <strong>Play all</strong>
+          </button>
+          <button type="button" class="btn btn-ghost" id="btn-reset">
+            <strong>Reset</strong>
+          </button>
+        </div>
+
+        <p class="ctrl-label">Event log</p>
+        <div class="log" id="log" aria-live="polite"></div>
+      </aside>
+
+      <div class="stage-wrap">
+        <!-- Idle -->
+        <section class="screen active" id="screen-idle" aria-label="Welcome">
+          <span class="sample-tag">Fictional sample data</span>
+          <p class="section-kicker"><span class="idx">Jury</span>Interactive showcase</p>
+          <h2 class="section-title">Click a control to run the <em>real UI flows</em></h2>
+          <p class="section-sub">
+            This page mirrors MetaMate's frontend: landing learn map, prospect demo request, LiveKit-style
+            call window with code-drawn TaskNest, and seller My alerts handoff—without a backend.
+          </p>
+          <div class="idle-hero panel">
+            <p>Use <strong>Play all</strong> for the full story, or step through buttons 1–4.</p>
+          </div>
+        </section>
+
+        <!-- Learning -->
+        <section class="screen" id="screen-learn" aria-label="Product learning">
+          <p class="section-kicker"><span class="idx">04</span>Zero setup</p>
+          <h2 class="section-title">Give it a URL. It <em>learns</em> the product.</h2>
+          <p class="section-sub">
+            Same flow as the landing ZeroSetup section and backend product learner—pages mapped before the
+            first call.
+          </p>
+          <div class="panel">
+            <div class="url-bar">
+              <p class="url-field" aria-live="polite">
+                <span aria-hidden="true">🌐</span>
+                https://<span id="typed-url"></span><span id="url-caret" aria-hidden="true">|</span>
+              </p>
+              <p class="url-counter">
+                <span class="seen" id="pages-seen">0</span>
+                <span class="muted"> / 7 pages observed</span>
+              </p>
+            </div>
+            <div class="map-area" id="map-area">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" id="map-lines"></svg>
+            </div>
+            <ul class="learn-notes">
+              <li>Public pages, or a demo account you add.</li>
+              <li>Logins encrypted—never sent to the AI.</li>
+              <li>Learning is time-boxed, then it stops.</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Demo form -->
+        <section class="screen" id="screen-demo" aria-label="Demo request">
+          <div class="demo-center">
+            <div style="text-align: center; margin-bottom: 20px" aria-hidden="true">
+              <div class="logo" style="justify-content: center">
+                <div class="logo-icons">
+                  <span class="logo-ai">✦</span>
+                  <span class="logo-human">👤</span>
+                </div>
+              </div>
+            </div>
+            <div class="demo-card">
+              <h2>See TaskNest in action</h2>
+              <p class="sub">A live demo from TaskNest workspace, starting in about a minute. No sign-up.</p>
+              <div class="alert-ai">
+                MetaMate, an AI assistant, presents this demo and may bring in a teammate.
+              </div>
+              <div class="field">
+                <label>Name</label>
+                <input type="text" value="Priya Sharma" readonly />
+              </div>
+              <div class="field">
+                <label>Work email</label>
+                <input type="email" value="priya@acmedispatch.example" readonly />
+              </div>
+              <div class="field">
+                <label>How do you want to run the demo?</label>
+                <div class="radio-row">
+                  <div class="radio-opt selected">
+                    <strong>Team</strong> — MetaMate plus a teammate when needed
+                  </div>
+                  <div class="radio-opt">Solo — AI only, email follow-up</div>
+                </div>
+              </div>
+              <button type="button" class="submit-demo" id="btn-start-call">Start demo now</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Live call -->
+        <section class="screen" id="screen-call" aria-label="Live demo call">
+          <p class="section-kicker"><span class="idx">Live</span>Demo call</p>
+          <h2 class="section-title">Call window + <em>TaskNest</em> screen share</h2>
+          <p class="section-sub">Drawn in code like <code>CallWindow.tsx</code> and <code>ProductScreen.tsx</code>.</p>
+          <div class="call-win" id="call-win">
+            <div class="call-head">
+              <p class="live-dot"><i></i> Live demo · Acme Dispatch</p>
+              <p style="color: var(--muted-foreground)">Sharing TaskNest</p>
+            </div>
+            <div class="call-grid">
+              <div class="share-pane">
+                <div class="product-screen" id="product-screen">
+                  <div class="ps-layout">
+                    <div class="ps-side">
+                      <p class="ps-brand"><i>T</i> TaskNest</p>
+                      <p class="ps-nav on">Board</p>
+                      <p class="ps-nav">My tasks</p>
+                      <p class="ps-nav">Reports</p>
+                      <p class="ps-nav">Settings</p>
+                    </div>
+                    <div class="ps-main">
+                      <div class="ps-toolbar">
+                        <h3>Board</h3>
+                        <p class="ps-pill" id="ps-filter">Team: All</p>
+                        <p class="ps-pill">Search</p>
+                      </div>
+                      <div class="ps-board" id="ps-board"></div>
+                    </div>
+                  </div>
+                  <div class="ps-panel" id="ps-task-panel">
+                    <p style="font-size: 1.1cqw; color: var(--muted-foreground)">In progress · Dispatch</p>
+                    <h5>Deliver to Whitefield depot</h5>
+                    <p class="ps-complete" id="ps-complete">Complete task</p>
+                  </div>
+                  <svg class="cursor" viewBox="0 0 24 24" id="ps-cursor" aria-hidden="true">
+                    <path
+                      d="M4 2l16 9.5-7 1.6L9.5 21z"
+                      fill="var(--foreground)"
+                      stroke="var(--background)"
+                      stroke-width="1.5"
+                    />
+                  </svg>
+                </div>
+                <p class="caption" id="caption"><span class="agent">MetaMate:</span> …</p>
+              </div>
+              <div class="tiles" id="tiles">
+                <div class="tile speaking" id="tile-agent" data-who="agent">
+                  <span class="av av-m">M</span>
+                  <div class="tile-foot">
+                    <span>MetaMate · AI</span>
+                    <div class="bars"><i></i><i></i><i></i><i></i></div>
+                  </div>
+                </div>
+                <div class="tile" id="tile-prospect" data-who="prospect">
+                  <span class="av av-p">P</span>
+                  <div class="tile-foot">
+                    <span>Priya</span>
+                    <div class="bars"><i></i><i></i><i></i><i></i></div>
+                  </div>
+                </div>
+                <div class="tile joining hidden" id="tile-sales" style="display: none">
+                  <span class="av av-sl">PS</span>
+                  <small>Joining…</small>
+                  <div class="tile-foot"><span>Priya · Sales</span><div class="bars"><i></i><i></i><i></i><i></i></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p style="text-align: center; margin-top: 12px">
+            <button type="button" class="btn btn-ghost" id="btn-advance-demo" style="width: auto; display: inline-flex">
+              <strong>Next demo beat</strong>
+              <span>Filter → task → pricing question</span>
+            </button>
+          </p>
+        </section>
+
+        <!-- Handoff + inbox -->
+        <section class="screen" id="screen-handoff" aria-label="Handoff">
+          <p class="section-kicker"><span class="idx">Handoff</span>Human in the loop</p>
+          <h2 class="section-title">My alerts → same <em>live room</em></h2>
+          <p class="section-sub">Matches seller inbox and handoff brief from the app (`/_mm/app/inbox`).</p>
+          <div class="handoff-layout">
+            <nav class="app-drawer" aria-label="App navigation">
+              <p style="padding: 8px 12px; font-weight: 600">TaskNest</p>
+              <p class="item">Dashboard</p>
+              <p class="item on">My alerts <span class="badge" id="alert-badge">1</span></p>
+              <p class="item">Demo calls</p>
+              <p class="item">Product</p>
+              <p class="item">Routing</p>
+            </nav>
+            <div>
+              <div class="inbox-card" id="inbox-card">
+                <h3>Priya Sharma, Acme Dispatch needs you</h3>
+                <p style="color: var(--muted-foreground); margin: 0">Topic: Pricing and terms. They are on a live demo right now.</p>
+                <div class="inbox-actions">
+                  <span class="chip-warn" id="countdown">120s left</span>
+                  <button type="button" class="btn btn-ghost" style="width: auto">Can't join</button>
+                  <button type="button" class="btn btn-primary" style="width: auto" id="btn-join-call">Join the call</button>
+                </div>
+              </div>
+              <div class="brief" id="handoff-brief" style="display: none">
+                <p class="brief-kicker">Brief · sent to sales lead</p>
+                <dl>
+                  <dt>Prospect</dt>
+                  <dd>Priya, Acme Dispatch</dd>
+                  <dt>Asked</dt>
+                  <dd>Price for 25 users with custom approval flow</dd>
+                  <dt>Shown so far</dt>
+                  <dd>Team filter, task panel</dd>
+                </dl>
+              </div>
+              <div class="split-call" id="split-call" style="display: none">
+                <div class="call-win" style="max-width: none">
+                  <div class="call-head">
+                    <p class="live-dot"><i></i> Live · handoff accepted</p>
+                    <p style="color: var(--muted-foreground)">Priya Sharma joined</p>
+                  </div>
+                  <p style="padding: 16px; margin: 0; font-size: 14px">
+                    <span style="color: var(--primary)">Priya (Sales):</span> I've got context on 25 seats and
+                    custom approvals—let's walk through options.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Report -->
+        <section class="screen" id="screen-report" aria-label="Call report">
+          <p class="section-kicker"><span class="idx">After</span>Call report</p>
+          <h2 class="section-title">Structured insights, not a <em>lonely note</em></h2>
+          <div class="panel" style="max-width: 640px">
+            <p style="margin: 0 0 16px; color: var(--muted-foreground)">Call #C-1042 · TaskNest · Acme Dispatch</p>
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px">
+              <div style="padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--elevated)">
+                <strong style="font-size: 1.5rem; color: var(--primary)">3</strong>
+                <p style="margin: 4px 0 0; font-size: 12px; color: var(--muted-foreground)">Questions logged</p>
+              </div>
+              <div style="padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--elevated)">
+                <strong style="font-size: 1.5rem; color: var(--primary)">1</strong>
+                <p style="margin: 4px 0 0; font-size: 12px; color: var(--muted-foreground)">Handoff</p>
+              </div>
+              <div style="padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--elevated)">
+                <strong style="font-size: 1.5rem; color: var(--primary)">1</strong>
+                <p style="margin: 4px 0 0; font-size: 12px; color: var(--muted-foreground)">Product Voice signal</p>
+              </div>
+            </div>
+            <table style="width: 100%; border-collapse: collapse; font-size: 14px">
+              <thead>
+                <tr style="color: var(--muted-foreground); text-align: left">
+                  <th style="padding: 8px 0; border-bottom: 1px solid var(--border)">Insight</th>
+                  <th style="padding: 8px 0; border-bottom: 1px solid var(--border)">Product Voice</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="padding: 12px 0; border-bottom: 1px solid var(--border)">
+                    Custom approval SLA unclear on pricing page
+                  </td>
+                  <td style="padding: 12px 0; border-bottom: 1px solid var(--border); color: var(--warning)">New signal</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        const URL_TEXT = "app.tasknest.example";
+        const PAGES = [
+          { name: "Login", x: 50, y: 12 },
+          { name: "Board", x: 50, y: 42 },
+          { name: "Team filter", x: 16, y: 62 },
+          { name: "Task panel", x: 84, y: 62 },
+          { name: "Reports", x: 22, y: 88 },
+          { name: "Members", x: 50, y: 74 },
+          { name: "Settings", x: 78, y: 88 },
+        ];
+        const PARENT = [null, 0, 1, 1, 1, 1, 5];
+
+        const COLUMNS = [
+          {
+            name: "To do",
+            tasks: [
+              { title: "Reroute van 12", team: "Dispatch", dot: "dot-v" },
+              { title: "Quote for Kite Logistics", team: "Sales", dot: "dot-o" },
+              { title: "Load bay safety check", team: "Dispatch", dot: "dot-p" },
+            ],
+          },
+          {
+            name: "In progress",
+            tasks: [
+              { title: "Deliver to Whitefield depot", team: "Dispatch", dot: "dot-b", focus: true },
+              { title: "Supplier invoice", team: "Finance", dot: "dot-o" },
+            ],
+          },
+          {
+            name: "Done",
+            tasks: [
+              { title: "Morning crew briefing", team: "Dispatch", dot: "dot-v" },
+              { title: "Onboard two drivers", team: "Ops", dot: "dot-p" },
+            ],
+          },
+        ];
+
+        const DEMO_BEATS = [
+          {
+            speaker: "agent",
+            caption: "I'm MetaMate, an AI presenter. I'll filter the board to your dispatch team.",
+            filtered: true,
+            spot: "filter",
+            cursor: { left: "50%", top: "13%" },
+            task: false,
+          },
+          {
+            speaker: "agent",
+            caption: "This task is in progress—here's the panel your crew uses daily.",
+            filtered: true,
+            spot: "task",
+            cursor: { left: "60%", top: "36%" },
+            task: true,
+          },
+          {
+            speaker: "prospect",
+            caption: "What does TaskNest cost for 25 users with a custom approval flow?",
+            filtered: true,
+            spot: "task",
+            cursor: { left: "60%", top: "36%" },
+            task: true,
+          },
+          {
+            speaker: "agent",
+            caption: "I shouldn't guess on pricing. Would you like our sales lead to join this call?",
+            filtered: true,
+            spot: "task",
+            cursor: { left: "60%", top: "36%" },
+            task: true,
+          },
+        ];
+
+        let learnTimer = null;
+        let demoBeat = 0;
+        let countdownTimer = null;
+        let countdownLeft = 120;
+        let fullRunning = false;
+
+        const $ = (id) => document.getElementById(id);
+        const logEl = $("log");
+
+        function log(msg) {
+          const p = document.createElement("p");
+          p.innerHTML = "<em>" + new Date().toLocaleTimeString() + "</em> " + msg;
+          logEl.appendChild(p);
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function showScreen(id) {
+          document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+          $(id).classList.add("active");
+        }
+
+        function buildMap() {
+          const area = $("map-area");
+          area.querySelectorAll(".map-node").forEach((n) => n.remove());
+          const svg = $("map-lines");
+          svg.innerHTML = "";
+          PAGES.forEach((p, i) => {
+            const parent = PARENT[i];
+            if (parent != null) {
+              const from = PAGES[parent];
+              const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+              line.setAttribute("x1", from.x);
+              line.setAttribute("y1", from.y);
+              line.setAttribute("x2", p.x);
+              line.setAttribute("y2", p.y);
+              line.setAttribute("stroke", "var(--border)");
+              line.setAttribute("stroke-width", "1.5");
+              line.setAttribute("vector-effect", "non-scaling-stroke");
+              line.dataset.index = String(i);
+              line.style.opacity = "0";
+              svg.appendChild(line);
+            }
+            const node = document.createElement("span");
+            node.className = "map-node";
+            node.textContent = p.name;
+            node.style.left = p.x + "%";
+            node.style.top = p.y + "%";
+            node.dataset.index = String(i);
+            area.appendChild(node);
+          });
+        }
+
+        function resetLearn() {
+          clearInterval(learnTimer);
+          learnTimer = null;
+          $("typed-url").textContent = "";
+          $("pages-seen").textContent = "0";
+          $("url-caret").style.display = "";
+          buildMap();
+        }
+
+        function runMockLearning() {
+          resetLearn();
+          showScreen("screen-learn");
+          log("POST /products/learn — crawler started (mock)");
+          let char = 0;
+          let seen = 0;
+          const typeInterval = setInterval(() => {
+            char++;
+            $("typed-url").textContent = URL_TEXT.slice(0, char);
+            if (char >= URL_TEXT.length) {
+              clearInterval(typeInterval);
+              $("url-caret").style.display = "none";
+              learnTimer = setInterval(() => {
+                if (seen >= PAGES.length) {
+                  clearInterval(learnTimer);
+                  log("Product map ready — 7 pages stored (mock)");
+                  return;
+                }
+                const node = $("map-area").querySelector('.map-node[data-index="' + seen + '"]');
+                const line = $("map-lines").querySelector('line[data-index="' + seen + '"]');
+                if (node) {
+                  document.querySelectorAll(".map-node").forEach((n) => n.classList.remove("latest"));
+                  node.classList.add("on", "latest");
+                }
+                if (line) line.style.opacity = "1";
+                seen++;
+                $("pages-seen").textContent = String(seen);
+                log("Observed page: " + PAGES[seen - 1].name);
+              }, 650);
+            }
+          }, 70);
+        }
+
+        function renderBoard(filtered) {
+          const board = $("ps-board");
+          board.innerHTML = "";
+          COLUMNS.forEach((col) => {
+            const tasks = filtered ? col.tasks.filter((t) => t.team === "Dispatch") : col.tasks;
+            const colEl = document.createElement("div");
+            colEl.className = "ps-col";
+            colEl.innerHTML = "<h4>" + col.name + " <span>" + tasks.length + "</span></h4>";
+            tasks.forEach((t) => {
+              const card = document.createElement("div");
+              card.className = "ps-card" + (t.focus ? " focus-card" : "");
+              card.innerHTML =
+                t.title +
+                '<p class="meta">' +
+                t.team +
+                '<span class="dot ' +
+                t.dot +
+                '"></span></p>';
+              colEl.appendChild(card);
+            });
+            board.appendChild(colEl);
+          });
+        }
+
+        function setSpeaker(who) {
+          $("tile-agent").classList.toggle("speaking", who === "agent");
+          $("tile-prospect").classList.toggle("speaking", who === "prospect");
+        }
+
+        function applyDemoBeat(idx) {
+          const b = DEMO_BEATS[idx];
+          if (!b) return;
+          setSpeaker(b.speaker);
+          const cap = $("caption");
+          cap.innerHTML =
+            '<span class="' +
+            (b.speaker === "agent" ? "agent" : "prospect") +
+            '">' +
+            (b.speaker === "agent" ? "MetaMate" : "Priya") +
+            ":</span> " +
+            b.caption;
+          const filter = $("ps-filter");
+          filter.textContent = b.filtered ? "Team: Dispatch" : "Team: All";
+          filter.classList.toggle("filtered", b.filtered);
+          filter.classList.toggle("ring", b.spot === "filter");
+          $("product-screen").classList.toggle("task-open", b.task);
+          const cursor = $("ps-cursor");
+          cursor.style.left = b.cursor.left;
+          cursor.style.top = b.cursor.top;
+          document.querySelectorAll(".ps-card").forEach((c) => {
+            c.classList.toggle("ring", c.classList.contains("focus-card") && b.spot === "task");
+          });
+          $("ps-complete").classList.toggle("ring", b.spot === "complete");
+          log("Call beat " + (idx + 1) + ": " + b.caption.slice(0, 48) + "…");
+        }
+
+        function startMockDemo() {
+          demoBeat = 0;
+          showScreen("screen-demo");
+          log("GET /demo/workspaces/tasknest — form loaded");
+        }
+
+        function openCall() {
+          showScreen("screen-call");
+          renderBoard(false);
+          applyDemoBeat(0);
+          log("Meeting room created — LiveKit token (mock)");
+        }
+
+        function advanceDemo() {
+          demoBeat++;
+          if (demoBeat >= DEMO_BEATS.length) {
+            log("Demo ready for handoff — trigger step 3");
+            return;
+          }
+          applyDemoBeat(demoBeat);
+        }
+
+        function runHandoff() {
+          showScreen("screen-handoff");
+          $("handoff-brief").style.display = "block";
+          $("split-call").style.display = "none";
+          $("inbox-card").style.display = "block";
+          countdownLeft = 120;
+          $("countdown").textContent = countdownLeft + "s left";
+          clearInterval(countdownTimer);
+          countdownTimer = setInterval(() => {
+            countdownLeft--;
+            $("countdown").textContent = Math.max(0, countdownLeft) + "s left";
+            if (countdownLeft <= 0) clearInterval(countdownTimer);
+          }, 1000);
+          log("Handoff created — topic: pricing → priya.sharma notified");
+          playHandoffSoundHint();
+        }
+
+        function playHandoffSoundHint() {
+          log("🔔 Alert sound (see use-handoff-alert-sound in app)");
+        }
+
+        function joinCall() {
+          clearInterval(countdownTimer);
+          $("inbox-card").style.display = "none";
+          $("split-call").style.display = "block";
+          $("alert-badge").textContent = "0";
+          showScreen("screen-call");
+          const salesTile = $("tile-sales");
+          salesTile.style.display = "flex";
+          salesTile.classList.remove("joining");
+          setSpeaker("agent");
+          $("caption").innerHTML =
+            "<span class=\"agent\">Priya (Sales):</span> I've got context on 25 seats—let's walk through options.";
+          log("POST /handoffs/:id/accept — joined same room");
+        }
+
+        function showReport() {
+          showScreen("screen-report");
+          log("Call ended — insights + Product Voice signal stored");
+        }
+
+        function resetAll() {
+          fullRunning = false;
+          clearInterval(learnTimer);
+          clearInterval(countdownTimer);
+          resetLearn();
+          demoBeat = 0;
+          $("tile-sales").style.display = "none";
+          $("handoff-brief").style.display = "none";
+          $("split-call").style.display = "none";
+          $("inbox-card").style.display = "block";
+          $("alert-badge").textContent = "1";
+          logEl.innerHTML = "";
+          showScreen("screen-idle");
+          log("Reset showcase");
+        }
+
+        async function playFull() {
+          if (fullRunning) return;
+          fullRunning = true;
+          logEl.innerHTML = "";
+          resetAll();
+          fullRunning = true;
+          runMockLearning();
+          await wait(6000);
+          startMockDemo();
+          await wait(1500);
+          openCall();
+          for (let i = 0; i < DEMO_BEATS.length; i++) {
+            demoBeat = i;
+            applyDemoBeat(i);
+            await wait(2800);
+          }
+          runHandoff();
+          await wait(2500);
+          joinCall();
+          await wait(3000);
+          showReport();
+          fullRunning = false;
+          log("Full story complete");
+        }
+
+        function wait(ms) {
+          return new Promise((r) => setTimeout(r, ms));
+        }
+
+        $("btn-learn").addEventListener("click", () => {
+          logEl.innerHTML = "";
+          runMockLearning();
+        });
+        $("btn-demo").addEventListener("click", () => {
+          logEl.innerHTML = "";
+          startMockDemo();
+        });
+        $("btn-handoff").addEventListener("click", () => {
+          runHandoff();
+        });
+        $("btn-report").addEventListener("click", showReport);
+        $("btn-reset").addEventListener("click", resetAll);
+        $("btn-full").addEventListener("click", playFull);
+        $("btn-start-call").addEventListener("click", openCall);
+        $("btn-advance-demo").addEventListener("click", advanceDemo);
+        $("btn-join-call").addEventListener("click", joinCall);
+
+        buildMap();
+        renderBoard(false);
+      })();
+    </script>
+  </body>
+</html>
