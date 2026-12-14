@@ -23,9 +23,15 @@ import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import SummarizeOutlinedIcon from "@mui/icons-material/SummarizeOutlined";
 import VolumeUpOutlinedIcon from "@mui/icons-material/VolumeUpOutlined";
 import VolumeOffOutlinedIcon from "@mui/icons-material/VolumeOffOutlined";
+import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
+import AppsOutlinedIcon from "@mui/icons-material/AppsOutlined";
+import { JuryAppGallery } from "@/components/jury/JuryAppGallery";
 import { CallWindow } from "@/components/visuals/CallWindow";
 import { ChatLog } from "@/components/app/ChatLog";
+import { JuryCalendarShowcase } from "@/components/jury/JuryCalendarShowcase";
+import { JuryWelcomeEntry } from "@/components/jury/JuryWelcomeEntry";
 import { LearningFlow } from "@/components/app/LearningFlow";
+import type { JurySalesCalendarMode } from "@/lib/jury-calendar-mock";
 import { Logo, PageHeader, Section, StatCard, useToast } from "@/components/app/ui";
 import { useJuryCallVoice } from "@/hooks/use-jury-call-voice";
 import { playHandoffAlertSound, unlockHandoffAlertSound } from "@/lib/handoff-alert-sound";
@@ -38,7 +44,15 @@ import {
   juryTranscriptEvents,
 } from "@/lib/jury-mock";
 
-type Phase = "welcome" | "learn" | "demo" | "call" | "handoff" | "report";
+type Phase =
+  | "welcome"
+  | "learn"
+  | "demo"
+  | "call"
+  | "handoff"
+  | "calendar"
+  | "report"
+  | "appGallery";
 
 const DEMO_FORM = {
   name: "Priya Sharma",
@@ -59,6 +73,7 @@ export function JuryPrototype() {
   const [handoffJoined, setHandoffJoined] = useState(false);
   const [countdown, setCountdown] = useState(120);
   const [voiceOn, setVoiceOn] = useState(true);
+  const [calendarMode, setCalendarMode] = useState<JurySalesCalendarMode>("free_now");
   const playRef = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const callActive = phase === "call" || (phase === "handoff" && handoffJoined);
@@ -146,6 +161,7 @@ export function JuryPrototype() {
     setDemoRunning(false);
     setHandoffJoined(false);
     setCountdown(120);
+    setCalendarMode("free_now");
     log("Showcase reset");
   };
 
@@ -179,6 +195,16 @@ export function JuryPrototype() {
     setCountdown(120);
     void playHandoffAlertSound();
     log("Handoff alert — pricing → sales (mock)");
+  };
+
+  const runAppGallery = () => {
+    setPhase("appGallery");
+    log("App UI tour (mock workspace screens)");
+  };
+
+  const runCalendar = () => {
+    setPhase("calendar");
+    log("Sales calendar — same UI as /app/calendar");
   };
 
   const joinHandoff = () => {
@@ -270,6 +296,24 @@ export function JuryPrototype() {
           </Button>
           <Button
             variant="outlined"
+            startIcon={<AppsOutlinedIcon />}
+            onClick={runAppGallery}
+            fullWidth
+            sx={{ justifyContent: "flex-start" }}
+          >
+            Browse app screens
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<CalendarMonthOutlinedIcon />}
+            onClick={runCalendar}
+            fullWidth
+            sx={{ justifyContent: "flex-start" }}
+          >
+            Calendar &amp; availability
+          </Button>
+          <Button
+            variant="outlined"
             startIcon={<GroupsOutlinedIcon />}
             onClick={() => {
               if (phase !== "call") startCall();
@@ -318,19 +362,15 @@ export function JuryPrototype() {
         </Button>
       </Box>
 
-      <Box sx={{ p: { xs: 2, md: 3 }, minWidth: 0 }}>
-        {phase === "welcome" && (
-          <>
-            <PageHeader
-              title="MetaMate jury showcase"
-              subtitle="Same MUI app surfaces and landing call visuals as production — driven by mock data, no API required."
-            />
-            <Alert severity="info" sx={{ mb: 2 }}>
-              Share this page at <strong>/jury</strong> while <code>npm run dev</code> is running, or
-              build and host the frontend. Use the controls on the left to step through the story.
-            </Alert>
-          </>
-        )}
+      <Box
+        sx={{
+          p: phase === "welcome" || phase === "appGallery" ? 0 : { xs: 2, md: 3 },
+          minWidth: 0,
+        }}
+      >
+        {phase === "welcome" && <JuryWelcomeEntry />}
+
+        {phase === "appGallery" && <JuryAppGallery />}
 
         {phase === "learn" && (
           <>
@@ -447,15 +487,34 @@ export function JuryPrototype() {
           </>
         )}
 
+        {phase === "calendar" && (
+          <>
+            <PageHeader
+              title="My calendar"
+              subtitle="Production /app/calendar — MetaMate checks free/busy before live handoff or books the next slot."
+            />
+            <Card sx={{ p: { xs: 2, sm: 3 }, maxWidth: 900 }}>
+              <JuryCalendarShowcase
+                mode={calendarMode}
+                onModeChange={setCalendarMode}
+              />
+            </Card>
+          </>
+        )}
+
         {phase === "handoff" && !handoffJoined && (
           <>
-            <PageHeader title="My alerts" subtitle="Seller inbox when a prospect is waiting." />
+            <PageHeader
+              title="Handoff routing"
+              subtitle="My alerts plus calendar availability (Google Calendar + in-app blocks)."
+            />
+            <Grid container spacing={2.5}>
+              <Grid size={{ xs: 12, lg: 7 }}>
             <Card
               sx={{
                 p: 2.5,
                 borderColor: "warning.main",
                 boxShadow: (t) => `0 0 0 3px ${t.palette.warning.main}22`,
-                maxWidth: 720,
               }}
             >
               <Stack direction={{ xs: "column", md: "row" }} spacing={2} alignItems={{ md: "center" }}>
@@ -475,11 +534,22 @@ export function JuryPrototype() {
                     sx={{ fontVariantNumeric: "tabular-nums", fontWeight: 700 }}
                   />
                   <Button variant="text">Can't join</Button>
-                  <Button variant="contained" size="large" onClick={joinHandoff}>
+                  <Button
+                    variant="contained"
+                    size="large"
+                    onClick={joinHandoff}
+                    disabled={calendarMode !== "free_now"}
+                  >
                     Join the call
                   </Button>
                 </Stack>
               </Stack>
+              {calendarMode !== "free_now" && (
+                <Alert severity="info" sx={{ mt: 2 }}>
+                  Sales is not free now — MetaMate would offer the next calendar slot instead of a
+                  live join.
+                </Alert>
+              )}
               <Divider sx={{ my: 2 }} />
               <Typography
                 variant="overline"
@@ -514,6 +584,17 @@ export function JuryPrototype() {
                 ))}
               </Box>
             </Card>
+              </Grid>
+              <Grid size={{ xs: 12, lg: 5 }}>
+                <Card sx={{ p: 2 }}>
+                  <JuryCalendarShowcase
+                    mode={calendarMode}
+                    onModeChange={setCalendarMode}
+                    compact
+                  />
+                </Card>
+              </Grid>
+            </Grid>
           </>
         )}
 
